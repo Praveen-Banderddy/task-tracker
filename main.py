@@ -111,7 +111,7 @@ def initialize_database():
         ).fetchone()["count"]
 
         if count == 0:
-            connection.executemany(
+            connection.cursor().executemany(
                 f"INSERT INTO tasks (title, done) VALUES ({PARAM}, {DONE_DEFAULT})",
                 [("Learn FastAPI",), ("Build my first API",)],
             )
