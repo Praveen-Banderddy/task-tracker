@@ -98,15 +98,17 @@ def initialize_database():
                 )
             """)
 
-            columns = {
+                        columns = {
                 row[1] for row in connection.execute("PRAGMA table_info(tasks)")
             }
             if "user_id" not in columns:
                 connection.execute(
                     "ALTER TABLE tasks ADD COLUMN user_id INTEGER REFERENCES users(id)"
-                )count = connection.execute(
-    "SELECT COUNT(*) AS count FROM tasks"
-).fetchone()["count"]
+                )
+
+        count = connection.execute(
+            "SELECT COUNT(*) AS count FROM tasks"
+        ).fetchone()["count"]
 
         if count == 0:
             connection.executemany(
