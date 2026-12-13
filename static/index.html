@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -6,7 +6,7 @@
     <title>Task Tracker</title>
     <style>
         body {
-            max-width: 650px;
+            max-width: 720px;
             margin: 40px auto;
             padding: 0 16px;
             font-family: Arial, sans-serif;
@@ -28,11 +28,17 @@
         .account-form { display: block; }
         .account-form input { display: block; box-sizing: border-box; width: 100%; margin: 8px 0; }
 
-        input {
-            flex: 1;
+        input, select {
+            box-sizing: border-box;
             padding: 10px;
             font-size: 16px;
         }
+
+        #task-title { flex: 1; min-width: 120px; }
+        #task-due-date { width: 160px; }
+        #task-priority { width: 130px; }
+        #task-search { width: 55%; }
+        #task-filter { margin-left: 8px; }
 
         button {
             padding: 9px 12px;
@@ -52,6 +58,13 @@
         .task-title { flex: 1; }
         .hidden { display: none; }
         #message { color: #b00020; min-height: 20px; }
+
+        @media (max-width: 650px) {
+            #task-form { flex-wrap: wrap; }
+            #task-title { flex-basis: 100%; }
+            #task-search { width: 100%; }
+            li { flex-wrap: wrap; }
+        }
     </style>
 </head>
 <body>
@@ -83,25 +96,26 @@
             <button id="logout-button" type="button">Log out</button>
             <form id="task-form">
                 <input id="task-title" placeholder="Enter a task" required>
-              <input id="task-due-date" type="date">
-<select id="task-priority">
-    <option value="low">Low</option>
-    <option value="medium" selected>Medium</option>
-    <option value="high">High</option>
-</select>
+                <input id="task-due-date" type="date" aria-label="Due date">
+                <select id="task-priority" aria-label="Priority">
+                    <option value="low">Low</option>
+                    <option value="medium" selected>Medium</option>
+                    <option value="high">High</option>
+                </select>
                 <button type="submit">Add task</button>
             </form>
         </div>
+
         <div class="panel">
-    <input id="task-search" placeholder="Search tasks">
-    <select id="task-filter">
-        <option value="all">All priorities</option>
-        <option value="low">Low priority</option>
-        <option value="medium">Medium priority</option>
-        <option value="high">High priority</option>
-    </select>
-</div>
-<ul id="task-list"></ul>
+            <input id="task-search" placeholder="Search tasks">
+            <select id="task-filter" aria-label="Filter by priority">
+                <option value="all">All priorities</option>
+                <option value="low">Low priority</option>
+                <option value="medium">Medium priority</option>
+                <option value="high">High priority</option>
+            </select>
+        </div>
+        <ul id="task-list"></ul>
     </section>
 
     <script>
@@ -129,20 +143,17 @@
         async function apiFetch(url, options = {}) {
             const headers = new Headers(options.headers || {});
             headers.set("Authorization", `Bearer ${localStorage.getItem(tokenKey)}`);
-
             const response = await fetch(url, { ...options, headers });
 
             if (response.status === 401 || response.status === 403) {
                 localStorage.removeItem(tokenKey);
                 showLoggedOut("Your login expired. Please log in again.");
             }
-
             return response;
         }
 
         function connectSocket() {
             if (socket && socket.readyState < 2) return;
-
             const protocol = location.protocol === "https:" ? "wss" : "ws";
             socket = new WebSocket(`${protocol}://${location.host}/ws`);
             socket.onmessage = () => loadTasks();
@@ -161,36 +172,41 @@
                 const tasks = await response.json();
                 taskList.replaceChildren();
 
-                {
-            const searchText = document.querySelector("#task-search").value.trim().toLowerCase();
-const priorityFilter = document.querySelector("#task-filter").value;
-const visibleTasks = tasks.filter(task =>
-    task.title.toLowerCase().includes(searchText) &&
-    (priorityFilter === "all" || task.priority === priorityFilter)
-);
+                const searchText = document.querySelector("#task-search").value.trim().toLowerCase();
+                const priorityFilter = document.querySelector("#task-filter").value;
+                const visibleTasks = tasks.filter(task =>
+                    task.title.toLowerCase().includes(searchText) &&
+                    (priorityFilter === "all" || task.priority === priorityFilter)
+                );
 
-for (const task of visibleTasks) {     const item = document.createElement("li");
+                for (const task of visibleTasks) {
+                    const item = document.createElement("li");
                     const title = document.createElement("span");
                     title.className = "task-title";
-                   title.textContent = task.title + (task.done ? " (completed)" : "") + (task.due_date ? " — Due: " + task.due_date : "") + " — Priority: " + task.priority;
-const editButton = document.createElement("button");
-editButton.textContent = "Edit";
-editButton.onclick = async () => {
-    const newTitle = prompt("Edit task title:", task.title);
-    if (newTitle === null) return;
+                    title.textContent = task.title
+                        + (task.done ? " (completed)" : "")
+                        + (task.due_date ? " — Due: " + task.due_date : "")
+                        + " — Priority: " + task.priority;
 
-    const response = await apiFetch(`/tasks/${task.id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: newTitle })
-    });
+                    const editButton = document.createElement("button");
+                    editButton.textContent = "Edit";
+                    editButton.onclick = async () => {
+                        const newTitle = prompt("Edit task title:", task.title);
+                        if (newTitle === null) return;
 
-    if (response.ok) {
-        loadTasks();
-    } else {
-        message.textContent = "Could not update the task.";
-    }
-};
+                        const updateResponse = await apiFetch(`/tasks/${task.id}`, {
+                            method: "PUT",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ title: newTitle })
+                        });
+
+                        if (updateResponse.ok) {
+                            loadTasks();
+                        } else {
+                            message.textContent = "Could not update the task.";
+                        }
+                    };
+
                     const completeButton = document.createElement("button");
                     completeButton.textContent = task.done ? "Undo" : "Complete";
                     completeButton.onclick = async () => {
@@ -259,7 +275,6 @@ editButton.onclick = async () => {
 
             if (response.ok) {
                 localStorage.setItem(tokenKey, result.access_token);
-                message.textContent = "";
                 showLoggedIn();
             } else {
                 message.textContent = result.detail || "Could not log in.";
@@ -277,24 +292,31 @@ editButton.onclick = async () => {
             message.textContent = "";
 
             const input = document.querySelector("#task-title");
+            const dueDateInput = document.querySelector("#task-due-date");
+            const priorityInput = document.querySelector("#task-priority");
             const response = await apiFetch("/tasks", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-    title: input.value,
-    due_date: document.querySelector("#task-due-date").value || null,
-priority: document.querySelector("#task-priority").value
+                    title: input.value,
+                    due_date: dueDateInput.value || null,
+                    priority: priorityInput.value
+                })
             });
 
             if (response.ok) {
                 input.value = "";
+                dueDateInput.value = "";
+                priorityInput.value = "medium";
                 loadTasks();
             } else {
                 message.textContent = "Could not add the task.";
             }
         };
-document.querySelector("#task-search").addEventListener("input", loadTasks);
-document.querySelector("#task-filter").addEventListener("change", loadTasks);
+
+        document.querySelector("#task-search").addEventListener("input", loadTasks);
+        document.querySelector("#task-filter").addEventListener("change", loadTasks);
+
         if (localStorage.getItem(tokenKey)) {
             showLoggedIn();
         } else {
