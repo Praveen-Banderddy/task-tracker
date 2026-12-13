@@ -1,4 +1,4 @@
-﻿import os
+import os
 import sqlite3
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -98,7 +98,7 @@ def initialize_database():
                 )
             """)
 
-                        columns = {
+            columns = {
                 row[1] for row in connection.execute("PRAGMA table_info(tasks)")
             }
             if "user_id" not in columns:
