@@ -1,7 +1,6 @@
-import os
+﻿import os
 import sqlite3
-from datetime import UTC, datetime, timedelta
-from pathlib import Path
+from datetime import UTC, date, datetime, timedelta
 
 import jwt
 from dotenv import load_dotenv
@@ -44,11 +43,15 @@ class AccountInput(BaseModel):
 
 class TaskCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
+    due_date: date | None = None
+    priority: str = Field(default="medium", pattern="^(low|medium|high)$")
 
 
 class TaskUpdate(BaseModel):
     done: bool | None = None
     title: str | None = Field(default=None, min_length=1, max_length=200)
+    due_date: date | None = None
+    priority: str | None = Field(default=None, pattern="^(low|medium|high)$")
 
 
 def connect_database():
@@ -81,6 +84,8 @@ def initialize_database():
                     user_id BIGINT REFERENCES users(id)
                 )
             """)
+            connection.execute("ALTER TABLE tasks ADD COLUMN IF NOT EXISTS due_date TEXT")
+            connection.execute("ALTER TABLE tasks ADD COLUMN IF NOT EXISTS priority TEXT NOT NULL DEFAULT 'medium'")
         else:
             connection.execute("""
                 CREATE TABLE IF NOT EXISTS users (
@@ -105,6 +110,11 @@ def initialize_database():
                 connection.execute(
                     "ALTER TABLE tasks ADD COLUMN user_id INTEGER REFERENCES users(id)"
                 )
+            if "due_date" not in columns:
+            if "priority" not in columns:
+                connection.execute("ALTER TABLE tasks ADD COLUMN priority TEXT NOT NULL DEFAULT 'medium'")
+                connection.execute("ALTER TABLE tasks ADD COLUMN due_date TEXT")
+
 
         count = connection.execute(
             "SELECT COUNT(*) AS count FROM tasks"
@@ -124,7 +134,7 @@ def read_tasks(user_id: int):
     with connect_database() as connection:
         rows = connection.execute(
             f"""
-            SELECT id, title, done FROM tasks
+           SELECT id, title, done, due_date, priority FROM tasks
             WHERE user_id = {PARAM}
             ORDER BY id
             """,
@@ -136,6 +146,8 @@ def read_tasks(user_id: int):
                 "id": row["id"],
                 "title": row["title"],
                 "done": bool(row["done"]),
+                "due_date": row["due_date"],
+                "priority": row["priority"],
             }
             for row in rows
         ]
@@ -267,28 +279,25 @@ def get_tasks(user=Depends(get_current_user)):
 
 @app.post("/tasks")
 async def create_task(task: TaskCreate, user=Depends(get_current_user)):
+    due_date = task.due_date.isoformat() if task.due_date else None
     title = task.title.strip()
     if not title:
         raise HTTPException(status_code=422, detail="Task title cannot be empty.")
 
     with connect_database() as connection:
         cursor = connection.execute(
-            f"INSERT INTO tasks (title, done, user_id) VALUES ({PARAM}, {DONE_DEFAULT}, {PARAM}) RETURNING id",
-            (title, user["id"]),
-        )
+                                   f"INSERT INTO tasks (title, done, user_id, due_date, priority) VALUES ({PARAM}, {DONE_DEFAULT}, {PARAM}, {PARAM}, {PARAM}) RETURNING id",(title, user["id"], due_date, task.priority),
         task_id = cursor.fetchone()["id"]
 
     await tell_tabs_tasks_changed()
-    return {"id": task_id, "title": title, "done": False}
-
-
+   return {"id": task_id, "title": title, "done": done, "due_date": due_date, "priority": priority}
 @app.put("/tasks/{task_id}")
 async def update_task(
     task_id: int,
     update: TaskUpdate,
     user=Depends(get_current_user),
 ):
-    if update.done is None and update.title is None:
+  if update.done is None and update.title is None and update.due_date is None and update.priority is None:
         raise HTTPException(
             status_code=422,
             detail="Send a title or completion status.",
@@ -296,7 +305,7 @@ async def update_task(
 
     with connect_database() as connection:
         row = connection.execute(
-            f"SELECT title, done FROM tasks WHERE id = {PARAM} AND user_id = {PARAM}",
+            f"SELECT title, done, due_date, priority FROM tasks WHERE id = {PARAM} AND user_id = {PARAM}",
             (task_id, user["id"]),
         ).fetchone()
 
@@ -308,10 +317,10 @@ async def update_task(
             raise HTTPException(status_code=422, detail="Task title cannot be empty.")
 
         done = bool(row["done"]) if update.done is None else update.done
+        due_date = row["due_date"] if update.due_date is None else update.due_date.isoformat() priority = row["priority"] if update.priority is None else update.priority
 
         connection.execute(
-            f"UPDATE tasks SET title = {PARAM}, done = {PARAM} WHERE id = {PARAM} AND user_id = {PARAM}",
-            (title, done, task_id, user["id"]),
+                                   f"UPDATE tasks SET title = {PARAM}, done = {PARAM}, due_date = {PARAM}, priority = {PARAM} WHERE id = {PARAM} AND user_id = {PARAM}",(title, done, due_date, priority, task_id, user["id"]),
         )
 
     await tell_tabs_tasks_changed()

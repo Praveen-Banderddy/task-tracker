@@ -83,10 +83,25 @@
             <button id="logout-button" type="button">Log out</button>
             <form id="task-form">
                 <input id="task-title" placeholder="Enter a task" required>
+              <input id="task-due-date" type="date">
+<select id="task-priority">
+    <option value="low">Low</option>
+    <option value="medium" selected>Medium</option>
+    <option value="high">High</option>
+</select>
                 <button type="submit">Add task</button>
             </form>
         </div>
-        <ul id="task-list"></ul>
+        <div class="panel">
+    <input id="task-search" placeholder="Search tasks">
+    <select id="task-filter">
+        <option value="all">All priorities</option>
+        <option value="low">Low priority</option>
+        <option value="medium">Medium priority</option>
+        <option value="high">High priority</option>
+    </select>
+</div>
+<ul id="task-list"></ul>
     </section>
 
     <script>
@@ -146,11 +161,18 @@
                 const tasks = await response.json();
                 taskList.replaceChildren();
 
-                for (const task of tasks) {
-                    const item = document.createElement("li");
+                {
+            const searchText = document.querySelector("#task-search").value.trim().toLowerCase();
+const priorityFilter = document.querySelector("#task-filter").value;
+const visibleTasks = tasks.filter(task =>
+    task.title.toLowerCase().includes(searchText) &&
+    (priorityFilter === "all" || task.priority === priorityFilter)
+);
+
+for (const task of visibleTasks) {     const item = document.createElement("li");
                     const title = document.createElement("span");
                     title.className = "task-title";
-                    title.textContent = task.title + (task.done ? " (completed)" : "");
+                   title.textContent = task.title + (task.done ? " (completed)" : "") + (task.due_date ? " — Due: " + task.due_date : "") + " — Priority: " + task.priority;
 const editButton = document.createElement("button");
 editButton.textContent = "Edit";
 editButton.onclick = async () => {
@@ -258,7 +280,10 @@ editButton.onclick = async () => {
             const response = await apiFetch("/tasks", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ title: input.value })
+                body: JSON.stringify({
+    title: input.value,
+    due_date: document.querySelector("#task-due-date").value || null,
+priority: document.querySelector("#task-priority").value
             });
 
             if (response.ok) {
@@ -268,7 +293,8 @@ editButton.onclick = async () => {
                 message.textContent = "Could not add the task.";
             }
         };
-
+document.querySelector("#task-search").addEventListener("input", loadTasks);
+document.querySelector("#task-filter").addEventListener("change", loadTasks);
         if (localStorage.getItem(tokenKey)) {
             showLoggedIn();
         } else {
