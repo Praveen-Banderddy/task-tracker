@@ -71,6 +71,7 @@
         .calendar-header h2 { margin: 0; }
         .calendar-navigation { display: flex; gap: 8px; }
         .calendar-navigation button { min-height: 36px; padding: 6px 10px; }
+        .calendar-legend { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 0; }
         .calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-top: 14px; }
         .calendar-weekday { text-align: center; color: var(--muted); font-size: 13px; font-weight: 650; padding: 5px 0; }
         .calendar-day { display: flex; flex-direction: column; align-items: flex-start; width: 100%; min-width: 0; min-height: 92px; padding: 7px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); overflow: hidden; cursor: default; }
@@ -290,6 +291,11 @@
                     <button id="calendar-prev" type="button" aria-label="Previous month">Previous</button>
                     <button id="calendar-next" type="button" aria-label="Next month">Next</button>
                 </div>
+            </div>
+            <div class="calendar-legend" aria-label="Priority color legend">
+                <span class="badge priority-low">Low priority</span>
+                <span class="badge priority-medium">Medium priority</span>
+                <span class="badge priority-high">High priority</span>
             </div>
             <div class="calendar-grid" id="calendar-grid"></div>
         </div>
