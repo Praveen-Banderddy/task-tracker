@@ -45,6 +45,7 @@ class AccountInput(BaseModel):
 
 class TaskCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
+    notes: str = Field(default="", max_length=1000)
     due_date: date | None = None
     priority: str = Field(default="medium", pattern="^(low|medium|high)$")
     category: str = Field(default="Other", pattern="^(Work|Study|Personal|Other)$")
@@ -54,6 +55,7 @@ class TaskCreate(BaseModel):
 class TaskUpdate(BaseModel):
     done: bool | None = None
     title: str | None = Field(default=None, min_length=1, max_length=200)
+    notes: str | None = Field(default=None, max_length=1000)
     due_date: date | None = None
     priority: str | None = Field(default=None, pattern="^(low|medium|high)$")
     category: str | None = Field(default=None, pattern="^(Work|Study|Personal|Other)$")
@@ -100,6 +102,9 @@ def initialize_database():
             connection.execute(
                 "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS recurrence TEXT NOT NULL DEFAULT 'none'"
             )
+            connection.execute(
+                "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS notes TEXT NOT NULL DEFAULT ''"
+            )
         else:
             connection.execute("""
                 CREATE TABLE IF NOT EXISTS users (
@@ -138,6 +143,10 @@ def initialize_database():
                 connection.execute(
                     "ALTER TABLE tasks ADD COLUMN recurrence TEXT NOT NULL DEFAULT 'none'"
                 )
+            if "notes" not in columns:
+                connection.execute(
+                    "ALTER TABLE tasks ADD COLUMN notes TEXT NOT NULL DEFAULT ''"
+                )
 
         count = connection.execute(
             "SELECT COUNT(*) AS count FROM tasks"
@@ -157,7 +166,7 @@ def read_tasks(user_id: int):
     with connect_database() as connection:
         rows = connection.execute(
             f"""
-            SELECT id, title, done, due_date, priority, category, recurrence
+            SELECT id, title, notes, done, due_date, priority, category, recurrence
             FROM tasks
             WHERE user_id = {PARAM}
             ORDER BY id
@@ -169,6 +178,7 @@ def read_tasks(user_id: int):
             {
                 "id": row["id"],
                 "title": row["title"],
+                "notes": row["notes"],
                 "done": bool(row["done"]),
                 "due_date": row["due_date"],
                 "priority": row["priority"],
@@ -311,9 +321,9 @@ async def create_task(task: TaskCreate, user=Depends(get_current_user)):
 
     with connect_database() as connection:
         cursor = connection.execute(
-            f"INSERT INTO tasks (title, done, user_id, due_date, priority, category, recurrence) "
-            f"VALUES ({PARAM}, {DONE_DEFAULT}, {PARAM}, {PARAM}, {PARAM}, {PARAM}, {PARAM}) RETURNING id",
-            (title, user["id"], due_date, task.priority, task.category, task.recurrence),
+            f"INSERT INTO tasks (title, notes, done, user_id, due_date, priority, category, recurrence) "
+            f"VALUES ({PARAM}, {PARAM}, {DONE_DEFAULT}, {PARAM}, {PARAM}, {PARAM}, {PARAM}, {PARAM}) RETURNING id",
+            (title, task.notes.strip(), user["id"], due_date, task.priority, task.category, task.recurrence),
         )
         task_id = cursor.fetchone()["id"]
 
@@ -321,6 +331,7 @@ async def create_task(task: TaskCreate, user=Depends(get_current_user)):
     return {
         "id": task_id,
         "title": title,
+        "notes": task.notes.strip(),
         "done": False,
         "due_date": due_date,
         "priority": task.priority,
@@ -338,12 +349,12 @@ async def update_task(
     if not update.model_fields_set:
         raise HTTPException(
             status_code=422,
-            detail="Send a title, completion status, due date, priority, category, or recurrence.",
+            detail="Send a title, notes, completion status, due date, priority, category, or recurrence.",
         )
 
     with connect_database() as connection:
         row = connection.execute(
-            f"SELECT title, done, due_date, priority, category, recurrence FROM tasks "
+            f"SELECT title, notes, done, due_date, priority, category, recurrence FROM tasks "
             f"WHERE id = {PARAM} AND user_id = {PARAM}",
             (task_id, user["id"]),
         ).fetchone()
@@ -352,6 +363,7 @@ async def update_task(
             raise HTTPException(status_code=404, detail="Task not found.")
 
         title = row["title"] if update.title is None else update.title.strip()
+        notes = row["notes"] if update.notes is None else update.notes.strip()
         if not title:
             raise HTTPException(status_code=422, detail="Task title cannot be empty.")
 
@@ -365,10 +377,10 @@ async def update_task(
         recurrence = row["recurrence"] if update.recurrence is None else update.recurrence
 
         connection.execute(
-            f"UPDATE tasks SET title = {PARAM}, done = {PARAM}, due_date = {PARAM}, "
+            f"UPDATE tasks SET title = {PARAM}, notes = {PARAM}, done = {PARAM}, due_date = {PARAM}, "
             f"priority = {PARAM}, category = {PARAM}, recurrence = {PARAM} "
             f"WHERE id = {PARAM} AND user_id = {PARAM}",
-            (title, done, due_date, priority, category, recurrence, task_id, user["id"]),
+            (title, notes, done, due_date, priority, category, recurrence, task_id, user["id"]),
         )
 
         next_task_id = None
@@ -391,9 +403,9 @@ async def update_task(
 
             next_due_date = next_date.isoformat()
             cursor = connection.execute(
-                f"INSERT INTO tasks (title, done, user_id, due_date, priority, category, recurrence) "
-                f"VALUES ({PARAM}, {DONE_DEFAULT}, {PARAM}, {PARAM}, {PARAM}, {PARAM}, {PARAM}) RETURNING id",
-                (title, user["id"], next_due_date, priority, category, recurrence),
+                f"INSERT INTO tasks (title, notes, done, user_id, due_date, priority, category, recurrence) "
+                f"VALUES ({PARAM}, {PARAM}, {DONE_DEFAULT}, {PARAM}, {PARAM}, {PARAM}, {PARAM}, {PARAM}) RETURNING id",
+                (title, notes, user["id"], next_due_date, priority, category, recurrence),
             )
             next_task_id = cursor.fetchone()["id"]
 
@@ -401,6 +413,7 @@ async def update_task(
     return {
         "id": task_id,
         "title": title,
+        "notes": notes,
         "done": done,
         "due_date": due_date,
         "priority": priority,

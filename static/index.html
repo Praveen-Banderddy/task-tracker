@@ -46,16 +46,17 @@
         .account-form { display: block; }
         .account-form input { display: block; width: 100%; margin: 10px 0; }
 
-        input, select, button {
+        input, select, textarea, button {
             min-height: 44px;
             border: 1px solid var(--line);
             border-radius: 9px;
             font: inherit;
         }
 
-        input, select { padding: 10px 12px; background: #fff; color: var(--ink); }
-        input:focus, select:focus, button:focus-visible { outline: 3px solid rgba(36, 87, 167, 0.2); outline-offset: 2px; border-color: var(--blue); }
+        input, select, textarea { padding: 10px 12px; background: #fff; color: var(--ink); }
+        input:focus, select:focus, textarea:focus, button:focus-visible { outline: 3px solid rgba(36, 87, 167, 0.2); outline-offset: 2px; border-color: var(--blue); }
         #task-title { flex: 1 1 230px; min-width: 180px; }
+        #task-notes { flex: 1 1 100%; min-height: 68px; resize: vertical; }
         #task-due-date { width: 165px; }
         #task-priority, #task-category { width: 130px; }
         #task-recurrence { width: 155px; }
@@ -89,6 +90,7 @@
         }
 
         .task-details { flex: 1; min-width: 0; }
+        .task-note-preview { margin: 5px 0 0; color: var(--muted); font-size: 0.92rem; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
         .task-title { display: block; line-height: 1.45; overflow-wrap: anywhere; font-weight: 650; }
         .task-title.is-done { color: var(--muted); text-decoration: line-through; }
         .task-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
@@ -114,7 +116,8 @@
         #edit-dialog:not(.hidden) { display: flex; }
         .edit-panel { width: min(480px, 100%); max-height: 90vh; overflow: auto; }
         #edit-form label { display: block; margin: 14px 0; font-weight: 600; }
-        #edit-form input, #edit-form select { display: block; width: 100%; margin-top: 6px; font-weight: 400; }
+        #edit-form input, #edit-form select, #edit-form textarea { display: block; width: 100%; margin-top: 6px; font-weight: 400; }
+        #edit-form textarea { min-height: 100px; resize: vertical; }
         .edit-actions { display: flex; gap: 10px; }
         .edit-actions button:first-child { background: var(--blue); border-color: var(--blue); color: white; }
         .hidden { display: none; }
@@ -159,7 +162,7 @@
         }
         body.dark-mode .panel, body.dark-mode li { border-color: #2d3b50; }
         body.dark-mode .dashboard div { background: #202d40; border-color: #2b3a50; }
-        body.dark-mode input, body.dark-mode select, body.dark-mode button { background: #202d40; color: var(--ink); }
+        body.dark-mode input, body.dark-mode select, body.dark-mode textarea, body.dark-mode button { background: #202d40; color: var(--ink); }
         body.dark-mode #task-form button, body.dark-mode #export-csv, body.dark-mode .edit-actions button:first-child { background: var(--blue); color: #fff; }
         body.dark-mode li button:nth-of-type(2) { background: #233b5e; color: #b7d0ff; }
         body.dark-mode li button:nth-of-type(3) { color: #ffaaa3; }
@@ -201,6 +204,7 @@
             <div class="top-actions"><button id="logout-button" type="button">Log out</button><button id="theme-toggle" type="button" aria-pressed="false">Dark mode</button></div>
             <form id="task-form">
                 <input id="task-title" placeholder="Enter a task" required>
+                <textarea id="task-notes" placeholder="Optional notes" maxlength="1000" rows="2"></textarea>
                 <input id="task-due-date" type="date" aria-label="Due date">
                 <select id="task-priority" aria-label="Priority">
                     <option value="low">Low</option>
@@ -257,6 +261,7 @@
                 <h2>Edit task</h2>
                 <form id="edit-form" class="account-form">
                     <label>Title<input id="edit-title" required maxlength="200"></label>
+                    <label>Notes<textarea id="edit-notes" maxlength="1000" rows="4"></textarea></label>
                     <label>Due date<input id="edit-due-date" type="date"></label>
                     <label>Priority<select id="edit-priority"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
                     <label>Category<select id="edit-category"><option value="Work">Work</option><option value="Study">Study</option><option value="Personal">Personal</option><option value="Other">Other</option></select></label>
@@ -376,7 +381,7 @@
                 const sortOrder = document.querySelector("#task-sort").value;
 
                 let visibleTasks = tasks.filter(task => {
-                    const matchesSearch = (task.title + " " + task.category).toLowerCase().includes(searchText);
+                    const matchesSearch = (task.title + " " + (task.notes || "") + " " + task.category).toLowerCase().includes(searchText);
                     const matchesPriority = priorityFilter === "all" || task.priority === priorityFilter;
                     const matchesCategory = categoryFilter === "all" || task.category === categoryFilter;
                     const matchesStatus = statusFilter === "all"
@@ -402,6 +407,9 @@
                     const title = document.createElement("span");
                     title.className = "task-title" + (task.done ? " is-done" : "");
                     title.textContent = task.title;
+                    const notePreview = document.createElement("p");
+                    notePreview.className = "task-note-preview";
+                    notePreview.textContent = task.notes || "";
                     const badges = document.createElement("div");
                     badges.className = "task-badges";
                     const addBadge = (text, className) => {
@@ -420,12 +428,15 @@
                     addBadge(task.category, "badge-category");
                     addBadge(task.priority + " priority", "priority-" + task.priority);
                     if (task.recurrence !== "none") addBadge("Repeats " + task.recurrence, "badge-repeat");
-                    details.append(title, badges);
+                    details.append(title);
+                    if (task.notes && task.notes.trim()) details.append(notePreview);
+                    details.append(badges);
                     const editButton = document.createElement("button");
                     editButton.textContent = "Edit";
                     editButton.onclick = () => {
                         editingTaskId = task.id;
                         document.querySelector("#edit-title").value = task.title;
+                        document.querySelector("#edit-notes").value = task.notes || "";
                         document.querySelector("#edit-due-date").value = task.due_date || "";
                         document.querySelector("#edit-priority").value = task.priority;
                         document.querySelector("#edit-category").value = task.category;
@@ -482,6 +493,7 @@
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     title: document.querySelector("#edit-title").value,
+                    notes: document.querySelector("#edit-notes").value,
                     due_date: document.querySelector("#edit-due-date").value || null,
                     priority: document.querySelector("#edit-priority").value,
                     category: document.querySelector("#edit-category").value,
@@ -557,6 +569,7 @@
             message.textContent = "";
 
             const input = document.querySelector("#task-title");
+            const notesInput = document.querySelector("#task-notes");
             const dueDateInput = document.querySelector("#task-due-date");
             const priorityInput = document.querySelector("#task-priority");
             const categoryInput = document.querySelector("#task-category");
@@ -566,6 +579,7 @@
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     title: input.value,
+                    notes: notesInput.value,
                     due_date: dueDateInput.value || null,
                     priority: priorityInput.value,
                     category: categoryInput.value,
@@ -575,6 +589,7 @@
 
             if (response.ok) {
                 input.value = "";
+                notesInput.value = "";
                 dueDateInput.value = "";
                 priorityInput.value = "medium";
                 categoryInput.value = "Other";
@@ -597,7 +612,7 @@
                 if (!response.ok) throw new Error("Could not export tasks.");
 
                 const tasks = await response.json();
-                const columns = ["title", "due_date", "priority", "category", "recurrence", "done"];
+                const columns = ["title", "notes", "due_date", "priority", "category", "recurrence", "done"];
                 const csvCell = value => {
                     let text = String(value ?? "");
                     if (/^[=+\-@]/.test(text)) text = "'" + text;
