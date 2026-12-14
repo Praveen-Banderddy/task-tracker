@@ -33,3 +33,4 @@ A full-stack task tracker built with FastAPI and HTML, CSS, and JavaScript.
 5. Open `http://127.0.0.1:8000/static/index.html` in your browser.
 
 Keep secret values out of GitHub. For deployment, set `SECRET_KEY` and `DATABASE_URL` in your hosting service’s environment variables.
+![Task Tracker dashboard](dashboard.png)
