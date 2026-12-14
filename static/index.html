@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -114,6 +114,16 @@
                 <option value="medium">Medium priority</option>
                 <option value="high">High priority</option>
             </select>
+            <select id="task-status-filter" aria-label="Filter by task status">
+                <option value="all">All tasks</option>
+                <option value="active">Active</option>
+                <option value="completed">Completed</option>
+            </select>
+            <select id="task-sort" aria-label="Sort by due date">
+                <option value="none">Default order</option>
+                <option value="soonest">Due soonest</option>
+                <option value="latest">Due latest</option>
+            </select>
         </div>
         <ul id="task-list"></ul>
     </section>
@@ -174,10 +184,27 @@
 
                 const searchText = document.querySelector("#task-search").value.trim().toLowerCase();
                 const priorityFilter = document.querySelector("#task-filter").value;
-                const visibleTasks = tasks.filter(task =>
-                    task.title.toLowerCase().includes(searchText) &&
-                    (priorityFilter === "all" || task.priority === priorityFilter)
-                );
+                const statusFilter = document.querySelector("#task-status-filter").value;
+                const sortOrder = document.querySelector("#task-sort").value;
+
+                let visibleTasks = tasks.filter(task => {
+                    const matchesSearch = task.title.toLowerCase().includes(searchText);
+                    const matchesPriority = priorityFilter === "all" || task.priority === priorityFilter;
+                    const matchesStatus = statusFilter === "all"
+                        || (statusFilter === "completed" ? task.done : !task.done);
+                    return matchesSearch && matchesPriority && matchesStatus;
+                });
+
+                if (sortOrder !== "none") {
+                    visibleTasks = [...visibleTasks].sort((a, b) => {
+                        if (!a.due_date && !b.due_date) return 0;
+                        if (!a.due_date) return 1;
+                        if (!b.due_date) return -1;
+                        return sortOrder === "soonest"
+                            ? a.due_date.localeCompare(b.due_date)
+                            : b.due_date.localeCompare(a.due_date);
+                    });
+                }
 
                 for (const task of visibleTasks) {
                     const item = document.createElement("li");
@@ -316,6 +343,8 @@
 
         document.querySelector("#task-search").addEventListener("input", loadTasks);
         document.querySelector("#task-filter").addEventListener("change", loadTasks);
+        document.querySelector("#task-status-filter").addEventListener("change", loadTasks);
+        document.querySelector("#task-sort").addEventListener("change", loadTasks);
 
         if (localStorage.getItem(tokenKey)) {
             showLoggedIn();
@@ -325,3 +354,4 @@
     </script>
 </body>
 </html>
+
