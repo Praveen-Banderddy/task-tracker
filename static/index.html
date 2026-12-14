@@ -282,16 +282,50 @@
                         const newTitle = prompt("Edit task title:", task.title);
                         if (newTitle === null) return;
 
-                        const updateResponse = await apiFetch(`/tasks/${task.id}`, {
+                        const newDueDate = prompt("Due date (YYYY-MM-DD, or blank to remove):", task.due_date || "");
+                        if (newDueDate === null) return;
+
+                        const newPriority = prompt("Priority (low, medium, or high):", task.priority);
+                        if (newPriority === null) return;
+
+                        const newCategory = prompt("Category (Work, Study, Personal, or Other):", task.category);
+                        if (newCategory === null) return;
+
+                        const priority = newPriority.trim().toLowerCase();
+                        const validCategories = ["Work", "Study", "Personal", "Other"];
+                        const category = validCategories.find(value =>
+                            value.toLowerCase() === newCategory.trim().toLowerCase()
+                        );
+                        const dueDate = newDueDate.trim();
+
+                        if (!["low", "medium", "high"].includes(priority)) {
+                            message.textContent = "Priority must be low, medium, or high.";
+                            return;
+                        }
+                        if (!category) {
+                            message.textContent = "Choose Work, Study, Personal, or Other as the category.";
+                            return;
+                        }
+                        if (dueDate && !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(dueDate)) {
+                            message.textContent = "Enter the due date as YYYY-MM-DD, or leave it blank.";
+                            return;
+                        }
+
+                        const updateResponse = await apiFetch("/tasks/" + task.id, {
                             method: "PUT",
                             headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({ title: newTitle })
+                            body: JSON.stringify({
+                                title: newTitle,
+                                due_date: dueDate || null,
+                                priority: priority,
+                                category: category
+                            })
                         });
 
                         if (updateResponse.ok) {
                             loadTasks();
                         } else {
-                            message.textContent = "Could not update the task.";
+                            message.textContent = "Could not update the task details.";
                         }
                     };
 
@@ -419,6 +453,7 @@
     </script>
 </body>
 </html>
+
 
 
 
