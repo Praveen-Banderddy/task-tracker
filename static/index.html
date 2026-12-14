@@ -67,6 +67,19 @@
         .dashboard strong { display: block; font-size: 28px; color: var(--blue); line-height: 1.2; }
         .dashboard span { font-size: 14px; color: var(--muted); }
         .reminder { color: var(--danger); font-weight: 700; }
+        .calendar-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+        .calendar-header h2 { margin: 0; }
+        .calendar-navigation { display: flex; gap: 8px; }
+        .calendar-navigation button { min-height: 36px; padding: 6px 10px; }
+        .calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-top: 14px; }
+        .calendar-weekday { text-align: center; color: var(--muted); font-size: 13px; font-weight: 650; padding: 5px 0; }
+        .calendar-day { min-width: 0; min-height: 92px; padding: 7px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); overflow: hidden; }
+        .calendar-day.is-outside { background: var(--page); opacity: 0.55; }
+        .calendar-day-number { font-weight: 650; }
+        .calendar-event-list { display: grid; gap: 4px; margin-top: 6px; }
+        .calendar-event { display: block; overflow: hidden; padding: 3px 5px; border-radius: 5px; background: #eaf1ff; color: var(--blue-dark); font-size: 11px; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+        .calendar-event.is-done { color: var(--muted); text-decoration: line-through; }
+        body.dark-mode .calendar-event { background: #263b57; color: #c5dcff; }
         #task-search { flex: 1 1 250px; min-width: 180px; }
         #task-filter, #task-status-filter, #task-category-filter, #task-sort { min-width: 145px; }
 
@@ -138,6 +151,11 @@
             .dashboard { gap: 8px; }
             .dashboard div { padding: 12px 6px; }
             .dashboard strong { font-size: 24px; }
+            .calendar-grid { gap: 3px; }
+            .calendar-day { min-height: 70px; padding: 4px; border-radius: 7px; }
+            .calendar-weekday { font-size: 11px; }
+            .calendar-event { font-size: 9px; padding: 3px; white-space: normal; overflow-wrap: anywhere; }
+            .calendar-navigation button { padding: 5px 7px; font-size: 13px; }
             #task-form select, #task-form input { flex: 1 1 135px; width: auto; }
             #task-title { flex-basis: 100%; }
             #task-form button { flex: 1 1 100%; }
@@ -251,6 +269,16 @@
                 <option value="latest">Due latest</option>
             </select>
         </div>
+        <div class="panel" id="calendar-panel">
+            <div class="calendar-header">
+                <h2 id="calendar-title">Due date calendar</h2>
+                <div class="calendar-navigation">
+                    <button id="calendar-prev" type="button" aria-label="Previous month">Previous</button>
+                    <button id="calendar-next" type="button" aria-label="Next month">Next</button>
+                </div>
+            </div>
+            <div class="calendar-grid" id="calendar-grid" role="grid" aria-label="Tasks by due date"></div>
+        </div>
         <div class="panel"><button id="export-csv" type="button">Export CSV</button></div>
         <ul id="task-list"></ul>
         <div id="edit-dialog" class="edit-dialog hidden">
@@ -295,6 +323,9 @@
         };
         updateThemeButton();
         let editingTaskId = null;
+        let latestTasks = [];
+        const calendarMonth = new Date();
+        calendarMonth.setDate(1);
         let socket = null;
 
         function showLoggedOut(text = "") {
@@ -379,13 +410,74 @@
             categoryFilter.value = categories.includes(selectedCategory) ? selectedCategory : "all";
         }
 
+        function renderCalendar(tasks) {
+            const year = calendarMonth.getFullYear();
+            const month = calendarMonth.getMonth();
+            document.querySelector("#calendar-title").textContent = calendarMonth.toLocaleDateString(undefined, {
+                month: "long",
+                year: "numeric"
+            });
+
+            const grid = document.querySelector("#calendar-grid");
+            grid.replaceChildren();
+            for (const weekday of ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]) {
+                const heading = document.createElement("div");
+                heading.className = "calendar-weekday";
+                heading.textContent = weekday;
+                heading.setAttribute("role", "columnheader");
+                grid.append(heading);
+            }
+
+            const firstWeekday = new Date(year, month, 1).getDay();
+            const daysInMonth = new Date(year, month + 1, 0).getDate();
+            for (let blank = 0; blank < firstWeekday; blank++) {
+                const emptyDay = document.createElement("div");
+                emptyDay.className = "calendar-day is-outside";
+                emptyDay.setAttribute("role", "gridcell");
+                grid.append(emptyDay);
+            }
+
+            for (let day = 1; day <= daysInMonth; day++) {
+                const dateKey = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+                const dayTasks = tasks.filter(task => task.due_date === dateKey);
+                const cell = document.createElement("div");
+                cell.className = "calendar-day";
+                cell.setAttribute("role", "gridcell");
+                const readableDate = new Date(year, month, day).toLocaleDateString(undefined, {
+                    weekday: "long", month: "long", day: "numeric", year: "numeric"
+                });
+                cell.setAttribute("aria-label", `${readableDate}; ${dayTasks.length} tasks due`);
+
+                const number = document.createElement("span");
+                number.className = "calendar-day-number";
+                number.textContent = day;
+                cell.append(number);
+
+                if (dayTasks.length) {
+                    const eventList = document.createElement("div");
+                    eventList.className = "calendar-event-list";
+                    for (const task of dayTasks) {
+                        const event = document.createElement("span");
+                        event.className = "calendar-event" + (task.done ? " is-done" : "");
+                        event.textContent = task.title;
+                        event.title = task.title;
+                        eventList.append(event);
+                    }
+                    cell.append(eventList);
+                }
+                grid.append(cell);
+            }
+        }
+
         async function loadTasks() {
             try {
                 const response = await apiFetch("/tasks");
                 if (!response.ok) throw new Error("Could not load tasks.");
 
                 const tasks = await response.json();
+                latestTasks = tasks;
                 updateCategoryOptions(tasks);
+                renderCalendar(tasks);
                 updateDashboard(tasks);
                 taskList.replaceChildren();
 
@@ -615,6 +707,14 @@
             }
         };
 
+        document.querySelector("#calendar-prev").onclick = () => {
+            calendarMonth.setMonth(calendarMonth.getMonth() - 1);
+            renderCalendar(latestTasks);
+        };
+        document.querySelector("#calendar-next").onclick = () => {
+            calendarMonth.setMonth(calendarMonth.getMonth() + 1);
+            renderCalendar(latestTasks);
+        };
         document.querySelector("#task-search").addEventListener("input", loadTasks);
         document.querySelector("#task-filter").addEventListener("change", loadTasks);
         document.querySelector("#task-status-filter").addEventListener("change", loadTasks);
