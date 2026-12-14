@@ -56,3 +56,57 @@ def test_task_notes_can_be_created_updated_and_listed():
         assert list_response.status_code == 200
         saved_task = next(item for item in list_response.json() if item["id"] == task["id"])
         assert saved_task["notes"] == "Updated note"
+
+
+def test_users_cannot_access_each_others_tasks():
+    with TestClient(main.app) as client:
+        password = "test-password-123"
+        usernames = [f"test_user_{os.urandom(4).hex()}" for _ in range(2)]
+        headers_by_user = []
+
+        for username in usernames:
+            register_response = client.post(
+                "/auth/register",
+                json={"username": username, "password": password},
+            )
+            assert register_response.status_code == 201
+
+            login_response = client.post(
+                "/auth/login",
+                json={"username": username, "password": password},
+            )
+            assert login_response.status_code == 200
+            token = login_response.json()["access_token"]
+            headers_by_user.append({"Authorization": f"Bearer {token}"})
+
+        owner_headers, other_user_headers = headers_by_user
+        create_response = client.post(
+            "/tasks",
+            json={"title": "Private test task", "notes": "Only for account one"},
+            headers=owner_headers,
+        )
+        assert create_response.status_code == 200
+        task_id = create_response.json()["id"]
+
+        other_tasks_response = client.get("/tasks", headers=other_user_headers)
+        assert other_tasks_response.status_code == 200
+        assert task_id not in [task["id"] for task in other_tasks_response.json()]
+
+        update_response = client.put(
+            f"/tasks/{task_id}",
+            json={"title": "Changed by another account"},
+            headers=other_user_headers,
+        )
+        assert update_response.status_code == 404
+
+        delete_response = client.delete(
+            f"/tasks/{task_id}",
+            headers=other_user_headers,
+        )
+        assert delete_response.status_code == 404
+
+        owner_tasks_response = client.get("/tasks", headers=owner_headers)
+        assert owner_tasks_response.status_code == 200
+        owner_task = next(task for task in owner_tasks_response.json() if task["id"] == task_id)
+        assert owner_task["title"] == "Private test task"
+        assert owner_task["notes"] == "Only for account one"
