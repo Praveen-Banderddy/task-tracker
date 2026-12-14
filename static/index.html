@@ -74,6 +74,7 @@
         #task-form button:hover, #export-csv:hover { background: var(--blue-dark); }
         #logout-button { color: var(--muted); }
 
+        .top-actions { display: flex; flex-wrap: wrap; gap: 10px; }
         ul { list-style: none; margin: 16px 0; padding: 0; }
         li {
             display: flex;
@@ -119,7 +120,24 @@
         @media (max-width: 380px) {
             .dashboard { grid-template-columns: repeat(2, 1fr); }
         }
-</style>
+        body.dark-mode {
+            color-scheme: dark;
+            --ink: #e8edf7;
+            --muted: #a7b2c5;
+            --surface: #192334;
+            --page: #101722;
+            --line: #3a4960;
+            --shadow: 0 10px 28px rgba(0, 0, 0, 0.2);
+            background: radial-gradient(ellipse at top, #1c2a40 0, var(--page) 480px);
+        }
+        body.dark-mode .panel, body.dark-mode li { border-color: #2d3b50; }
+        body.dark-mode .dashboard div { background: #202d40; border-color: #2b3a50; }
+        body.dark-mode input, body.dark-mode select, body.dark-mode button { background: #202d40; color: var(--ink); }
+        body.dark-mode #task-form button, body.dark-mode #export-csv, body.dark-mode .edit-actions button:first-child { background: var(--blue); color: #fff; }
+        body.dark-mode li button:nth-of-type(2) { background: #233b5e; color: #b7d0ff; }
+        body.dark-mode li button:nth-of-type(3) { color: #ffaaa3; }
+        body.dark-mode #edit-dialog { background: rgba(0, 0, 0, 0.72); }
+    </style>
 </head>
 <body>
     <h1>Task Tracker</h1>
@@ -153,7 +171,7 @@
             <div><strong id="stat-overdue">0</strong><span>Overdue</span></div>
         </div>
         <div class="panel">
-            <button id="logout-button" type="button">Log out</button>
+            <div class="top-actions"><button id="logout-button" type="button">Log out</button><button id="theme-toggle" type="button" aria-pressed="false">Dark mode</button></div>
             <form id="task-form">
                 <input id="task-title" placeholder="Enter a task" required>
                 <input id="task-due-date" type="date" aria-label="Due date">
@@ -233,6 +251,20 @@
         const taskList = document.querySelector("#task-list");
         const editDialog = document.querySelector("#edit-dialog");
         const editForm = document.querySelector("#edit-form");
+        const themeToggle = document.querySelector("#theme-toggle");
+        if (localStorage.getItem("taskTrackerTheme") === "dark") document.body.classList.add("dark-mode");
+        function updateThemeButton() {
+            const isDark = document.body.classList.contains("dark-mode");
+            themeToggle.textContent = isDark ? "Light mode" : "Dark mode";
+            themeToggle.setAttribute("aria-pressed", String(isDark));
+        }
+        themeToggle.onclick = () => {
+            document.body.classList.toggle("dark-mode");
+            const isDark = document.body.classList.contains("dark-mode");
+            localStorage.setItem("taskTrackerTheme", isDark ? "dark" : "light");
+            updateThemeButton();
+        };
+        updateThemeButton();
         let editingTaskId = null;
         let socket = null;
 
