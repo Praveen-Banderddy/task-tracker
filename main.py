@@ -1,4 +1,4 @@
-import calendar
+﻿import calendar
 import os
 import sqlite3
 from datetime import UTC, date, datetime, timedelta
@@ -24,7 +24,7 @@ DATABASE_URL = os.getenv("DATABASE_URL")
 if DATABASE_URL and DATABASE_URL.startswith("postgres://"):
     DATABASE_URL = "postgresql://" + DATABASE_URL[len("postgres://"):]
 
-DATABASE_PATH = BASE_DIR / "tasks.db"
+DATABASE_PATH = Path(os.getenv("DATABASE_PATH", str(BASE_DIR / "tasks.db")))
 ALGORITHM = "HS256"
 IS_POSTGRES = bool(DATABASE_URL)
 PARAM = "%s" if IS_POSTGRES else "?"
