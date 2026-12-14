@@ -1,5 +1,6 @@
 # Task Tracker
 
+[Open the live app](https://task-tracker-app4.onrender.com/static/index.html)
 A full-stack task tracker built with FastAPI and HTML, CSS, and JavaScript.
 
 ## Features
