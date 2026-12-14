@@ -7,7 +7,7 @@ A full-stack task tracker built with FastAPI and HTML, CSS, and JavaScript.
 
 - User accounts and private task lists
 - Add, edit, complete, and delete tasks
-- Due dates, priorities, and categories
+- Due dates, priorities, and custom categories (up to 40 characters)
 - Search, filters, and sorting
 - Live task updates
 - Recurring tasks: daily, weekly, or monthly

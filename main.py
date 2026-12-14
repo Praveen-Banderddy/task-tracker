@@ -48,7 +48,7 @@ class TaskCreate(BaseModel):
     notes: str = Field(default="", max_length=1000)
     due_date: date | None = None
     priority: str = Field(default="medium", pattern="^(low|medium|high)$")
-    category: str = Field(default="Other", pattern="^(Work|Study|Personal|Other)$")
+    category: str = Field(default="Other", min_length=1, max_length=40)
     recurrence: str = Field(default="none", pattern="^(none|daily|weekly|monthly)$")
 
 
@@ -58,7 +58,7 @@ class TaskUpdate(BaseModel):
     notes: str | None = Field(default=None, max_length=1000)
     due_date: date | None = None
     priority: str | None = Field(default=None, pattern="^(low|medium|high)$")
-    category: str | None = Field(default=None, pattern="^(Work|Study|Personal|Other)$")
+    category: str | None = Field(default=None, min_length=1, max_length=40)
     recurrence: str | None = Field(default=None, pattern="^(none|daily|weekly|monthly)$")
 
 
@@ -318,12 +318,15 @@ async def create_task(task: TaskCreate, user=Depends(get_current_user)):
         raise HTTPException(status_code=422, detail="Task title cannot be empty.")
 
     due_date = task.due_date.isoformat() if task.due_date else None
+    category = task.category.strip()
+    if not category:
+        raise HTTPException(status_code=422, detail="Category cannot be empty.")
 
     with connect_database() as connection:
         cursor = connection.execute(
             f"INSERT INTO tasks (title, notes, done, user_id, due_date, priority, category, recurrence) "
             f"VALUES ({PARAM}, {PARAM}, {DONE_DEFAULT}, {PARAM}, {PARAM}, {PARAM}, {PARAM}, {PARAM}) RETURNING id",
-            (title, task.notes.strip(), user["id"], due_date, task.priority, task.category, task.recurrence),
+            (title, task.notes.strip(), user["id"], due_date, task.priority, category, task.recurrence),
         )
         task_id = cursor.fetchone()["id"]
 
@@ -335,7 +338,7 @@ async def create_task(task: TaskCreate, user=Depends(get_current_user)):
         "done": False,
         "due_date": due_date,
         "priority": task.priority,
-        "category": task.category,
+        "category": category,
         "recurrence": task.recurrence,
     }
 
@@ -373,7 +376,9 @@ async def update_task(
         else:
             due_date = row["due_date"]
         priority = row["priority"] if update.priority is None else update.priority
-        category = row["category"] if update.category is None else update.category
+        category = row["category"] if update.category is None else update.category.strip()
+        if not category:
+            raise HTTPException(status_code=422, detail="Category cannot be empty.")
         recurrence = row["recurrence"] if update.recurrence is None else update.recurrence
 
         connection.execute(

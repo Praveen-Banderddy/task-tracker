@@ -58,7 +58,8 @@
         #task-title { flex: 1 1 230px; min-width: 180px; }
         #task-notes { flex: 1 1 100%; min-height: 68px; resize: vertical; }
         #task-due-date { width: 165px; }
-        #task-priority, #task-category { width: 130px; }
+        #task-priority { width: 130px; }
+        #task-category { width: 170px; }
         #task-recurrence { width: 155px; }
         #task-category-filter { margin-left: 0; }
         .dashboard { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
@@ -211,12 +212,13 @@
                     <option value="medium" selected>Medium</option>
                     <option value="high">High</option>
                 </select>
-                <select id="task-category" aria-label="Category">
-                    <option value="Work">Work</option>
-                    <option value="Study">Study</option>
-                    <option value="Personal">Personal</option>
-                    <option value="Other" selected>Other</option>
-                </select>
+                <input id="task-category" aria-label="Category" list="category-options" placeholder="Category (or type one)" maxlength="40">
+                <datalist id="category-options">
+                    <option value="Work"></option>
+                    <option value="Study"></option>
+                    <option value="Personal"></option>
+                    <option value="Other"></option>
+                </datalist>
                 <select id="task-recurrence" aria-label="Repeat task">
                     <option value="none" selected>Does not repeat</option>
                     <option value="daily">Daily</option>
@@ -242,11 +244,6 @@
                 <option value="completed">Completed</option>
             </select>
             <select id="task-category-filter" aria-label="Filter by category">
-                <option value="all">All categories</option>
-                <option value="Work">Work</option>
-                <option value="Study">Study</option>
-                <option value="Personal">Personal</option>
-                <option value="Other">Other</option>
             </select>
             <select id="task-sort" aria-label="Sort by due date">
                 <option value="none">Default order</option>
@@ -264,7 +261,7 @@
                     <label>Notes<textarea id="edit-notes" maxlength="1000" rows="4"></textarea></label>
                     <label>Due date<input id="edit-due-date" type="date"></label>
                     <label>Priority<select id="edit-priority"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
-                    <label>Category<select id="edit-category"><option value="Work">Work</option><option value="Study">Study</option><option value="Personal">Personal</option><option value="Other">Other</option></select></label>
+                    <label>Category<input id="edit-category" list="category-options" maxlength="40" placeholder="Type or choose a category" required></label>
                     <label>Repeat<select id="edit-recurrence"><option value="none">Does not repeat</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></label>
                     <div class="edit-actions">
                         <button type="submit">Save changes</button>
@@ -365,12 +362,30 @@
             return "";
         }
 
+        function updateCategoryOptions(tasks) {
+            const commonCategories = ["Work", "Study", "Personal", "Other"];
+            const categories = [...new Set([...commonCategories, ...tasks.map(task => task.category)])]
+                .filter(Boolean)
+                .sort((a, b) => a.localeCompare(b));
+            const dataList = document.querySelector("#category-options");
+            dataList.replaceChildren(...categories.map(category => new Option(category, category)));
+
+            const categoryFilter = document.querySelector("#task-category-filter");
+            const selectedCategory = categoryFilter.value;
+            categoryFilter.replaceChildren(
+                new Option("All categories", "all"),
+                ...categories.map(category => new Option(category, category))
+            );
+            categoryFilter.value = categories.includes(selectedCategory) ? selectedCategory : "all";
+        }
+
         async function loadTasks() {
             try {
                 const response = await apiFetch("/tasks");
                 if (!response.ok) throw new Error("Could not load tasks.");
 
                 const tasks = await response.json();
+                updateCategoryOptions(tasks);
                 updateDashboard(tasks);
                 taskList.replaceChildren();
 
@@ -582,7 +597,7 @@
                     notes: notesInput.value,
                     due_date: dueDateInput.value || null,
                     priority: priorityInput.value,
-                    category: categoryInput.value,
+                    category: categoryInput.value.trim() || "Other",
                     recurrence: recurrenceInput.value
                 })
             });
@@ -592,7 +607,7 @@
                 notesInput.value = "";
                 dueDateInput.value = "";
                 priorityInput.value = "medium";
-                categoryInput.value = "Other";
+                categoryInput.value = "";
                 recurrenceInput.value = "none";
                 loadTasks();
             } else {
@@ -641,9 +656,3 @@
     </script>
 </body>
 </html>
-
-
-
-
-
-
