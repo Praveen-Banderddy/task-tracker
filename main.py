@@ -1,4 +1,4 @@
-﻿import os
+import os
 import sqlite3
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -46,6 +46,7 @@ class TaskCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     due_date: date | None = None
     priority: str = Field(default="medium", pattern="^(low|medium|high)$")
+    category: str = Field(default="Other", pattern="^(Work|Study|Personal|Other)$")
 
 
 class TaskUpdate(BaseModel):
@@ -53,6 +54,7 @@ class TaskUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=200)
     due_date: date | None = None
     priority: str | None = Field(default=None, pattern="^(low|medium|high)$")
+    category: str | None = Field(default=None, pattern="^(Work|Study|Personal|Other)$")
 
 
 def connect_database():
@@ -89,6 +91,9 @@ def initialize_database():
             connection.execute(
                 "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS priority TEXT NOT NULL DEFAULT 'medium'"
             )
+            connection.execute(
+                "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT 'Other'"
+            )
         else:
             connection.execute("""
                 CREATE TABLE IF NOT EXISTS users (
@@ -119,6 +124,10 @@ def initialize_database():
                 connection.execute(
                     "ALTER TABLE tasks ADD COLUMN priority TEXT NOT NULL DEFAULT 'medium'"
                 )
+            if "category" not in columns:
+                connection.execute(
+                    "ALTER TABLE tasks ADD COLUMN category TEXT NOT NULL DEFAULT 'Other'"
+                )
 
         count = connection.execute(
             "SELECT COUNT(*) AS count FROM tasks"
@@ -138,7 +147,7 @@ def read_tasks(user_id: int):
     with connect_database() as connection:
         rows = connection.execute(
             f"""
-            SELECT id, title, done, due_date, priority FROM tasks
+            SELECT id, title, done, due_date, priority, category FROM tasks
             WHERE user_id = {PARAM}
             ORDER BY id
             """,
@@ -152,6 +161,7 @@ def read_tasks(user_id: int):
                 "done": bool(row["done"]),
                 "due_date": row["due_date"],
                 "priority": row["priority"],
+                "category": row["category"],
             }
             for row in rows
         ]
@@ -290,9 +300,9 @@ async def create_task(task: TaskCreate, user=Depends(get_current_user)):
 
     with connect_database() as connection:
         cursor = connection.execute(
-            f"INSERT INTO tasks (title, done, user_id, due_date, priority) "
-            f"VALUES ({PARAM}, {DONE_DEFAULT}, {PARAM}, {PARAM}, {PARAM}) RETURNING id",
-            (title, user["id"], due_date, task.priority),
+            f"INSERT INTO tasks (title, done, user_id, due_date, priority, category) "
+            f"VALUES ({PARAM}, {DONE_DEFAULT}, {PARAM}, {PARAM}, {PARAM}, {PARAM}) RETURNING id",
+            (title, user["id"], due_date, task.priority, task.category),
         )
         task_id = cursor.fetchone()["id"]
 
@@ -303,6 +313,7 @@ async def create_task(task: TaskCreate, user=Depends(get_current_user)):
         "done": False,
         "due_date": due_date,
         "priority": task.priority,
+        "category": task.category,
     }
 
 
@@ -320,7 +331,7 @@ async def update_task(
 
     with connect_database() as connection:
         row = connection.execute(
-            f"SELECT title, done, due_date, priority FROM tasks "
+            f"SELECT title, done, due_date, priority, category FROM tasks "
             f"WHERE id = {PARAM} AND user_id = {PARAM}",
             (task_id, user["id"]),
         ).fetchone()
@@ -338,11 +349,12 @@ async def update_task(
         else:
             due_date = row["due_date"]
         priority = row["priority"] if update.priority is None else update.priority
+        category = row["category"] if update.category is None else update.category
 
         connection.execute(
             f"UPDATE tasks SET title = {PARAM}, done = {PARAM}, due_date = {PARAM}, "
-            f"priority = {PARAM} WHERE id = {PARAM} AND user_id = {PARAM}",
-            (title, done, due_date, priority, task_id, user["id"]),
+            f"priority = {PARAM}, category = {PARAM} WHERE id = {PARAM} AND user_id = {PARAM}",
+            (title, done, due_date, priority, category, task_id, user["id"]),
         )
 
     await tell_tabs_tasks_changed()
@@ -352,6 +364,7 @@ async def update_task(
         "done": done,
         "due_date": due_date,
         "priority": priority,
+        "category": category,
     }
 
 
@@ -367,3 +380,4 @@ async def delete_task(task_id: int, user=Depends(get_current_user)):
 
     await tell_tabs_tasks_changed()
     return {"message": "Task deleted"}
+

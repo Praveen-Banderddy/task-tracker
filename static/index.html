@@ -37,6 +37,13 @@
         #task-title { flex: 1; min-width: 120px; }
         #task-due-date { width: 160px; }
         #task-priority { width: 130px; }
+        #task-category { width: 130px; }
+        #task-category-filter { margin-left: 8px; }
+        .dashboard { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+        .dashboard div { padding: 12px; background: #f4f6f8; border-radius: 6px; text-align: center; }
+        .dashboard strong { display: block; font-size: 24px; color: #2457a7; }
+        .dashboard span { font-size: 14px; }
+        .reminder { color: #b00020; font-weight: bold; }
         #task-search { width: 55%; }
         #task-filter { margin-left: 8px; }
 
@@ -60,6 +67,8 @@
         #message { color: #b00020; min-height: 20px; }
 
         @media (max-width: 650px) {
+            .dashboard { grid-template-columns: repeat(2, 1fr); }
+            #task-form select, #task-form input { max-width: 100%; }
             #task-form { flex-wrap: wrap; }
             #task-title { flex-basis: 100%; }
             #task-search { width: 100%; }
@@ -92,12 +101,28 @@
     </section>
 
     <section id="app-view" class="hidden">
+        <div class="panel dashboard" id="dashboard">
+            <div><strong id="stat-total">0</strong><span>Total tasks</span></div>
+            <div><strong id="stat-active">0</strong><span>Active</span></div>
+            <div><strong id="stat-completed">0</strong><span>Completed</span></div>
+            <div><strong id="stat-overdue">0</strong><span>Overdue</span></div>
+        </div>
         <div class="panel">
             <button id="logout-button" type="button">Log out</button>
             <form id="task-form">
                 <input id="task-title" placeholder="Enter a task" required>
                 <input id="task-due-date" type="date" aria-label="Due date">
                 <select id="task-priority" aria-label="Priority">
+                    <option value="low">Low</option>
+                    <option value="medium" selected>Medium</option>
+                    <option value="high">High</option>
+                </select>
+                <select id="task-category" aria-label="Category">
+                    <option value="Work">Work</option>
+                    <option value="Study">Study</option>
+                    <option value="Personal">Personal</option>
+                    <option value="Other" selected>Other</option>
+                </select>
                     <option value="low">Low</option>
                     <option value="medium" selected>Medium</option>
                     <option value="high">High</option>
@@ -118,6 +143,13 @@
                 <option value="all">All tasks</option>
                 <option value="active">Active</option>
                 <option value="completed">Completed</option>
+            </select>
+            <select id="task-category-filter" aria-label="Filter by category">
+                <option value="all">All categories</option>
+                <option value="Work">Work</option>
+                <option value="Study">Study</option>
+                <option value="Personal">Personal</option>
+                <option value="Other">Other</option>
             </select>
             <select id="task-sort" aria-label="Sort by due date">
                 <option value="none">Default order</option>
@@ -174,25 +206,55 @@
             };
         }
 
+        function localDateString(date) {
+            const year = date.getFullYear();
+            const month = String(date.getMonth() + 1).padStart(2, "0");
+            const day = String(date.getDate()).padStart(2, "0");
+            return year + "-" + month + "-" + day;
+        }
+
+        function updateDashboard(tasks) {
+            const today = localDateString(new Date());
+            document.querySelector("#stat-total").textContent = tasks.length;
+            document.querySelector("#stat-active").textContent = tasks.filter(task => !task.done).length;
+            document.querySelector("#stat-completed").textContent = tasks.filter(task => task.done).length;
+            document.querySelector("#stat-overdue").textContent = tasks.filter(task => !task.done && task.due_date && task.due_date < today).length;
+        }
+
+        function getReminder(task) {
+            if (task.done || !task.due_date) return "";
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            const dueDate = new Date(task.due_date + "T00:00:00");
+            const daysUntilDue = Math.round((dueDate - today) / 86400000);
+            if (daysUntilDue < 0) return "Overdue";
+            if (daysUntilDue === 0) return "Due today";
+            if (daysUntilDue <= 3) return "Due soon";
+            return "";
+        }
+
         async function loadTasks() {
             try {
                 const response = await apiFetch("/tasks");
                 if (!response.ok) throw new Error("Could not load tasks.");
 
                 const tasks = await response.json();
+                updateDashboard(tasks);
                 taskList.replaceChildren();
 
                 const searchText = document.querySelector("#task-search").value.trim().toLowerCase();
                 const priorityFilter = document.querySelector("#task-filter").value;
                 const statusFilter = document.querySelector("#task-status-filter").value;
+                const categoryFilter = document.querySelector("#task-category-filter").value;
                 const sortOrder = document.querySelector("#task-sort").value;
 
                 let visibleTasks = tasks.filter(task => {
-                    const matchesSearch = task.title.toLowerCase().includes(searchText);
+                    const matchesSearch = (task.title + " " + task.category).toLowerCase().includes(searchText);
                     const matchesPriority = priorityFilter === "all" || task.priority === priorityFilter;
+                    const matchesCategory = categoryFilter === "all" || task.category === categoryFilter;
                     const matchesStatus = statusFilter === "all"
                         || (statusFilter === "completed" ? task.done : !task.done);
-                    return matchesSearch && matchesPriority && matchesStatus;
+                    return matchesSearch && matchesPriority && matchesCategory && matchesStatus;
                 });
 
                 if (sortOrder !== "none") {
@@ -210,9 +272,12 @@
                     const item = document.createElement("li");
                     const title = document.createElement("span");
                     title.className = "task-title";
+                    const reminder = getReminder(task);
                     title.textContent = task.title
                         + (task.done ? " (completed)" : "")
                         + (task.due_date ? " — Due: " + task.due_date : "")
+                        + " — Category: " + task.category
+                        + (reminder ? " — " + reminder : "")
                         + " — Priority: " + task.priority;
 
                     const editButton = document.createElement("button");
@@ -321,13 +386,15 @@
             const input = document.querySelector("#task-title");
             const dueDateInput = document.querySelector("#task-due-date");
             const priorityInput = document.querySelector("#task-priority");
+            const categoryInput = document.querySelector("#task-category");
             const response = await apiFetch("/tasks", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     title: input.value,
                     due_date: dueDateInput.value || null,
-                    priority: priorityInput.value
+                    priority: priorityInput.value,
+                    category: categoryInput.value
                 })
             });
 
@@ -335,6 +402,7 @@
                 input.value = "";
                 dueDateInput.value = "";
                 priorityInput.value = "medium";
+                categoryInput.value = "Other";
                 loadTasks();
             } else {
                 message.textContent = "Could not add the task.";
@@ -345,6 +413,7 @@
         document.querySelector("#task-filter").addEventListener("change", loadTasks);
         document.querySelector("#task-status-filter").addEventListener("change", loadTasks);
         document.querySelector("#task-sort").addEventListener("change", loadTasks);
+        document.querySelector("#task-category-filter").addEventListener("change", loadTasks);
 
         if (localStorage.getItem(tokenKey)) {
             showLoggedIn();
@@ -354,4 +423,5 @@
     </script>
 </body>
 </html>
+
 
