@@ -63,6 +63,12 @@
         }
 
         .task-title { flex: 1; }
+        .edit-dialog { position: fixed; inset: 0; z-index: 1000; background: rgba(0, 0, 0, 0.45); align-items: center; justify-content: center; padding: 20px; }
+        #edit-dialog:not(.hidden) { display: flex; }
+        .edit-panel { width: min(440px, 100%); max-height: 90vh; overflow: auto; }
+        #edit-form label { display: block; margin: 12px 0; }
+        #edit-form input, #edit-form select { display: block; width: 100%; margin-top: 5px; }
+        .edit-actions { display: flex; gap: 10px; }
         .hidden { display: none; }
         #message { color: #b00020; min-height: 20px; }
 
@@ -154,6 +160,21 @@
             </select>
         </div>
         <ul id="task-list"></ul>
+        <div id="edit-dialog" class="edit-dialog hidden">
+            <div class="panel edit-panel">
+                <h2>Edit task</h2>
+                <form id="edit-form" class="account-form">
+                    <label>Title<input id="edit-title" required maxlength="200"></label>
+                    <label>Due date<input id="edit-due-date" type="date"></label>
+                    <label>Priority<select id="edit-priority"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+                    <label>Category<select id="edit-category"><option value="Work">Work</option><option value="Study">Study</option><option value="Personal">Personal</option><option value="Other">Other</option></select></label>
+                    <div class="edit-actions">
+                        <button type="submit">Save changes</button>
+                        <button id="cancel-edit" type="button">Cancel</button>
+                    </div>
+                </form>
+            </div>
+        </div>
     </section>
 
     <script>
@@ -162,6 +183,9 @@
         const appView = document.querySelector("#app-view");
         const message = document.querySelector("#message");
         const taskList = document.querySelector("#task-list");
+        const editDialog = document.querySelector("#edit-dialog");
+        const editForm = document.querySelector("#edit-form");
+        let editingTaskId = null;
         let socket = null;
 
         function showLoggedOut(text = "") {
@@ -278,55 +302,14 @@
 
                     const editButton = document.createElement("button");
                     editButton.textContent = "Edit";
-                    editButton.onclick = async () => {
-                        const newTitle = prompt("Edit task title:", task.title);
-                        if (newTitle === null) return;
-
-                        const newDueDate = prompt("Due date (YYYY-MM-DD, or blank to remove):", task.due_date || "");
-                        if (newDueDate === null) return;
-
-                        const newPriority = prompt("Priority (low, medium, or high):", task.priority);
-                        if (newPriority === null) return;
-
-                        const newCategory = prompt("Category (Work, Study, Personal, or Other):", task.category);
-                        if (newCategory === null) return;
-
-                        const priority = newPriority.trim().toLowerCase();
-                        const validCategories = ["Work", "Study", "Personal", "Other"];
-                        const category = validCategories.find(value =>
-                            value.toLowerCase() === newCategory.trim().toLowerCase()
-                        );
-                        const dueDate = newDueDate.trim();
-
-                        if (!["low", "medium", "high"].includes(priority)) {
-                            message.textContent = "Priority must be low, medium, or high.";
-                            return;
-                        }
-                        if (!category) {
-                            message.textContent = "Choose Work, Study, Personal, or Other as the category.";
-                            return;
-                        }
-                        if (dueDate && !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(dueDate)) {
-                            message.textContent = "Enter the due date as YYYY-MM-DD, or leave it blank.";
-                            return;
-                        }
-
-                        const updateResponse = await apiFetch("/tasks/" + task.id, {
-                            method: "PUT",
-                            headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({
-                                title: newTitle,
-                                due_date: dueDate || null,
-                                priority: priority,
-                                category: category
-                            })
-                        });
-
-                        if (updateResponse.ok) {
-                            loadTasks();
-                        } else {
-                            message.textContent = "Could not update the task details.";
-                        }
+                    editButton.onclick = () => {
+                        editingTaskId = task.id;
+                        document.querySelector("#edit-title").value = task.title;
+                        document.querySelector("#edit-due-date").value = task.due_date || "";
+                        document.querySelector("#edit-priority").value = task.priority;
+                        document.querySelector("#edit-category").value = task.category;
+                        message.textContent = "";
+                        editDialog.classList.remove("hidden");
                     };
 
                     const completeButton = document.createElement("button");
@@ -355,6 +338,35 @@
             }
         }
 
+        document.querySelector("#cancel-edit").onclick = () => {
+            editDialog.classList.add("hidden");
+            editingTaskId = null;
+        };
+
+        editForm.onsubmit = async (event) => {
+            event.preventDefault();
+            if (editingTaskId === null) return;
+
+            const updateResponse = await apiFetch("/tasks/" + editingTaskId, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    title: document.querySelector("#edit-title").value,
+                    due_date: document.querySelector("#edit-due-date").value || null,
+                    priority: document.querySelector("#edit-priority").value,
+                    category: document.querySelector("#edit-category").value
+                })
+            });
+
+            if (updateResponse.ok) {
+                editDialog.classList.add("hidden");
+                editingTaskId = null;
+                loadTasks();
+            } else {
+                const result = await updateResponse.json();
+                message.textContent = result.detail || "Could not update the task details.";
+            }
+        };
         document.querySelector("#register-form").onsubmit = async (event) => {
             event.preventDefault();
             message.textContent = "";
@@ -453,6 +465,7 @@
     </script>
 </body>
 </html>
+
 
 
 
