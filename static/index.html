@@ -220,7 +220,7 @@
             <div><strong id="stat-overdue">0</strong><span>Overdue</span></div>
         </div>
         <div class="panel">
-            <div class="top-actions"><button id="logout-button" type="button">Log out</button><button id="theme-toggle" type="button" aria-pressed="false">Dark mode</button></div>
+            <div class="top-actions"><button id="logout-button" type="button">Log out</button><button id="theme-toggle" type="button" aria-pressed="false">Dark mode</button><button id="notification-toggle" type="button" aria-pressed="false">Enable reminders</button></div>
             <form id="task-form">
                 <input id="task-title" placeholder="Enter a task" required>
                 <textarea id="task-notes" placeholder="Optional notes" maxlength="1000" rows="2"></textarea>
@@ -381,6 +381,44 @@
             document.querySelector("#stat-overdue").textContent = tasks.filter(task => !task.done && task.due_date && task.due_date < today).length;
         }
 
+        function updateNotificationButton() {
+            const button = document.querySelector("#notification-toggle");
+            if (!("Notification" in window)) {
+                button.textContent = "Reminders unavailable";
+                button.disabled = true;
+                return;
+            }
+            button.disabled = false;
+            const enabled = Notification.permission === "granted"
+                && localStorage.getItem("taskTrackerRemindersEnabled") === "true";
+            button.textContent = Notification.permission === "denied"
+                ? "Notifications blocked"
+                : enabled ? "Turn off reminders" : "Enable reminders";
+            button.setAttribute("aria-pressed", String(enabled));
+        }
+
+        function checkDueReminders(tasks) {
+            if (!("Notification" in window)
+                || Notification.permission !== "granted"
+                || localStorage.getItem("taskTrackerRemindersEnabled") !== "true"
+                || appView.classList.contains("hidden")) return;
+
+            const today = localDateString(new Date());
+            for (const task of tasks) {
+                if (task.done || !task.due_date || task.due_date > today) continue;
+                const reminderType = task.due_date === today ? "due-today" : "overdue";
+                const reminderKey = `taskTrackerReminder:${task.id}:${task.due_date}:${reminderType}`;
+                if (localStorage.getItem(reminderKey)) continue;
+
+                const notification = new Notification(
+                    reminderType === "due-today" ? "Task due today" : "Overdue task",
+                    { body: task.title, tag: reminderKey }
+                );
+                localStorage.setItem(reminderKey, "sent");
+                notification.onclick = () => window.focus();
+            }
+        }
+
         function getReminder(task) {
             if (task.done || !task.due_date) return "";
             const today = new Date();
@@ -476,6 +514,7 @@
 
                 const tasks = await response.json();
                 latestTasks = tasks;
+                checkDueReminders(tasks);
                 updateCategoryOptions(tasks);
                 renderCalendar(tasks);
                 updateDashboard(tasks);
@@ -664,6 +703,36 @@
                 message.textContent = result.detail || "Could not log in.";
             }
         };
+
+        const notificationToggle = document.querySelector("#notification-toggle");
+        notificationToggle.onclick = async () => {
+            if (!("Notification" in window)) {
+                message.textContent = "This browser does not support notifications.";
+                return;
+            }
+            if (Notification.permission === "denied") {
+                message.textContent = "Notifications are blocked. Allow them in your browser's site settings.";
+                return;
+            }
+            if (localStorage.getItem("taskTrackerRemindersEnabled") === "true") {
+                localStorage.removeItem("taskTrackerRemindersEnabled");
+                message.textContent = "Browser reminders are off.";
+                updateNotificationButton();
+                return;
+            }
+
+            const permission = await Notification.requestPermission();
+            if (permission === "granted") {
+                localStorage.setItem("taskTrackerRemindersEnabled", "true");
+                message.textContent = "Reminders are on while this page is open.";
+                checkDueReminders(latestTasks);
+            } else {
+                message.textContent = "Allow notifications in your browser to turn on reminders.";
+            }
+            updateNotificationButton();
+        };
+        updateNotificationButton();
+        window.setInterval(() => checkDueReminders(latestTasks), 30 * 60 * 1000);
 
         document.querySelector("#logout-button").onclick = () => {
             localStorage.removeItem(tokenKey);

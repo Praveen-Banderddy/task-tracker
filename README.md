@@ -13,7 +13,7 @@ A full-stack task tracker built with FastAPI and HTML, CSS, and JavaScript.
 - Live task updates
 - Recurring tasks: daily, weekly, or monthly
 - Export tasks to CSV
-- In-page due date reminders
+- In-page due date reminders and optional browser notifications (while the app is open)
 - SQLite for local development and PostgreSQL for deployment
 
 ## Run locally
