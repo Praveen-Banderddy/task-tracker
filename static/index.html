@@ -5,83 +5,121 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Task Tracker</title>
     <style>
-        body {
-            max-width: 720px;
-            margin: 40px auto;
-            padding: 0 16px;
-            font-family: Arial, sans-serif;
-            background: #f4f6f8;
-            color: #222;
+        :root {
+            color-scheme: light;
+            --blue: #2457a7;
+            --blue-dark: #194782;
+            --ink: #172033;
+            --muted: #667085;
+            --surface: #ffffff;
+            --page: #f3f6fb;
+            --line: #dce3ee;
+            --danger: #b42318;
+            --shadow: 0 10px 28px rgba(24, 44, 75, 0.07);
         }
 
-        h1 { color: #2457a7; }
-        h2 { margin-bottom: 8px; }
+        * { box-sizing: border-box; }
+
+        body {
+            max-width: 960px;
+            margin: 40px auto;
+            padding: 0 22px 48px;
+            font-family: Inter, "Segoe UI", Arial, sans-serif;
+            background: radial-gradient(ellipse at top, #eaf1ff 0, var(--page) 460px);
+            color: var(--ink);
+        }
+
+        h1 { color: var(--blue); font-size: clamp(2rem, 5vw, 2.7rem); letter-spacing: -0.04em; margin: 0 0 22px; }
+        h2 { margin: 0 0 14px; font-size: 1.35rem; }
+        p { color: var(--muted); }
 
         .panel {
             margin: 16px 0;
-            padding: 18px;
-            background: white;
-            border-radius: 8px;
+            padding: 20px;
+            background: var(--surface);
+            border: 1px solid rgba(220, 227, 238, 0.8);
+            border-radius: 16px;
+            box-shadow: var(--shadow);
         }
 
-        form { display: flex; gap: 10px; margin: 12px 0; }
+        form { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 16px 0 0; }
         .account-form { display: block; }
-        .account-form input { display: block; box-sizing: border-box; width: 100%; margin: 8px 0; }
+        .account-form input { display: block; width: 100%; margin: 10px 0; }
 
-        input, select {
-            box-sizing: border-box;
-            padding: 10px;
-            font-size: 16px;
+        input, select, button {
+            min-height: 44px;
+            border: 1px solid var(--line);
+            border-radius: 9px;
+            font: inherit;
         }
 
-        #task-title { flex: 1; min-width: 120px; }
-        #task-due-date { width: 160px; }
-        #task-priority { width: 130px; }
-        #task-category { width: 130px; }
-        #task-recurrence { width: 140px; }
-        #task-category-filter { margin-left: 8px; }
+        input, select { padding: 10px 12px; background: #fff; color: var(--ink); }
+        input:focus, select:focus, button:focus-visible { outline: 3px solid rgba(36, 87, 167, 0.2); outline-offset: 2px; border-color: var(--blue); }
+        #task-title { flex: 1 1 230px; min-width: 180px; }
+        #task-due-date { width: 165px; }
+        #task-priority, #task-category { width: 130px; }
+        #task-recurrence { width: 155px; }
+        #task-category-filter { margin-left: 0; }
         .dashboard { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
-        .dashboard div { padding: 12px; background: #f4f6f8; border-radius: 6px; text-align: center; }
-        .dashboard strong { display: block; font-size: 24px; color: #2457a7; }
-        .dashboard span { font-size: 14px; }
-        .reminder { color: #b00020; font-weight: bold; }
-        #task-search { width: 55%; }
-        #task-filter { margin-left: 8px; }
+        .dashboard div { padding: 16px 10px; background: #f4f7fc; border: 1px solid #edf1f7; border-radius: 12px; text-align: center; }
+        .dashboard strong { display: block; font-size: 28px; color: var(--blue); line-height: 1.2; }
+        .dashboard span { font-size: 14px; color: var(--muted); }
+        .reminder { color: var(--danger); font-weight: 700; }
+        #task-search { flex: 1 1 250px; min-width: 180px; }
+        #task-filter, #task-status-filter, #task-category-filter, #task-sort { min-width: 145px; }
 
-        button {
-            padding: 9px 12px;
-            cursor: pointer;
-        }
+        button { padding: 10px 15px; cursor: pointer; background: #fff; color: var(--ink); transition: transform 120ms ease, background 120ms ease, box-shadow 120ms ease; }
+        button:hover { transform: translateY(-1px); background: #f7f9fc; box-shadow: 0 4px 10px rgba(24, 44, 75, 0.09); }
+        #task-form button, #export-csv { border-color: var(--blue); background: var(--blue); color: #fff; font-weight: 600; }
+        #task-form button:hover, #export-csv:hover { background: var(--blue-dark); }
+        #logout-button { color: var(--muted); }
 
+        ul { list-style: none; margin: 16px 0; padding: 0; }
         li {
             display: flex;
             align-items: center;
             gap: 10px;
             margin: 10px 0;
-            padding: 12px;
-            background: white;
-            border-radius: 6px;
+            padding: 14px 16px;
+            background: var(--surface);
+            border: 1px solid rgba(220, 227, 238, 0.85);
+            border-radius: 13px;
+            box-shadow: 0 5px 18px rgba(24, 44, 75, 0.05);
         }
 
-        .task-title { flex: 1; }
-        .edit-dialog { position: fixed; inset: 0; z-index: 1000; background: rgba(0, 0, 0, 0.45); align-items: center; justify-content: center; padding: 20px; }
+        .task-title { flex: 1; line-height: 1.5; overflow-wrap: anywhere; }
+        li button:nth-of-type(2) { border-color: var(--blue); background: #edf3ff; color: var(--blue-dark); }
+        li button:nth-of-type(3) { color: var(--danger); }
+        .edit-dialog { position: fixed; inset: 0; z-index: 1000; background: rgba(18, 30, 49, 0.5); align-items: center; justify-content: center; padding: 20px; backdrop-filter: blur(3px); }
         #edit-dialog:not(.hidden) { display: flex; }
-        .edit-panel { width: min(440px, 100%); max-height: 90vh; overflow: auto; }
-        #edit-form label { display: block; margin: 12px 0; }
-        #edit-form input, #edit-form select { display: block; width: 100%; margin-top: 5px; }
+        .edit-panel { width: min(480px, 100%); max-height: 90vh; overflow: auto; }
+        #edit-form label { display: block; margin: 14px 0; font-weight: 600; }
+        #edit-form input, #edit-form select { display: block; width: 100%; margin-top: 6px; font-weight: 400; }
         .edit-actions { display: flex; gap: 10px; }
+        .edit-actions button:first-child { background: var(--blue); border-color: var(--blue); color: white; }
         .hidden { display: none; }
-        #message { color: #b00020; min-height: 20px; }
+        #message { color: var(--danger); min-height: 20px; }
 
         @media (max-width: 650px) {
-            .dashboard { grid-template-columns: repeat(2, 1fr); }
-            #task-form select, #task-form input { max-width: 100%; }
-            #task-form { flex-wrap: wrap; }
+            body { margin: 24px auto; padding: 0 14px 32px; }
+            .panel { padding: 16px; border-radius: 14px; }
+            .dashboard { gap: 8px; }
+            .dashboard div { padding: 12px 6px; }
+            .dashboard strong { font-size: 24px; }
+            #task-form select, #task-form input { flex: 1 1 135px; width: auto; }
             #task-title { flex-basis: 100%; }
-            #task-search { width: 100%; }
+            #task-form button { flex: 1 1 100%; }
+            #task-search { flex-basis: 100%; }
+            #task-filter, #task-status-filter, #task-category-filter, #task-sort { flex: 1 1 135px; min-width: 0; }
             li { flex-wrap: wrap; }
+            .task-title { flex-basis: 100%; }
+            li button { flex: 1; }
         }
-    </style>
+
+        @media (max-width: 380px) {
+            .dashboard { grid-template-columns: repeat(2, 1fr); }
+        }
+</style>
 </head>
 <body>
     <h1>Task Tracker</h1>
@@ -129,7 +167,8 @@
                     <option value="Study">Study</option>
                     <option value="Personal">Personal</option>
                     <option value="Other" selected>Other</option>
-                </select>                <select id="task-recurrence" aria-label="Repeat task">
+                </select>
+                <select id="task-recurrence" aria-label="Repeat task">
                     <option value="none" selected>Does not repeat</option>
                     <option value="daily">Daily</option>
                     <option value="weekly">Weekly</option>
