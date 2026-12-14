@@ -38,6 +38,7 @@
         #task-due-date { width: 160px; }
         #task-priority { width: 130px; }
         #task-category { width: 130px; }
+        #task-recurrence { width: 140px; }
         #task-category-filter { margin-left: 8px; }
         .dashboard { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
         .dashboard div { padding: 12px; background: #f4f6f8; border-radius: 6px; text-align: center; }
@@ -128,7 +129,13 @@
                     <option value="Study">Study</option>
                     <option value="Personal">Personal</option>
                     <option value="Other" selected>Other</option>
+                </select>                <select id="task-recurrence" aria-label="Repeat task">
+                    <option value="none" selected>Does not repeat</option>
+                    <option value="daily">Daily</option>
+                    <option value="weekly">Weekly</option>
+                    <option value="monthly">Monthly</option>
                 </select>
+
                 <button type="submit">Add task</button>
             </form>
         </div>
@@ -159,6 +166,7 @@
                 <option value="latest">Due latest</option>
             </select>
         </div>
+        <div class="panel"><button id="export-csv" type="button">Export CSV</button></div>
         <ul id="task-list"></ul>
         <div id="edit-dialog" class="edit-dialog hidden">
             <div class="panel edit-panel">
@@ -168,6 +176,7 @@
                     <label>Due date<input id="edit-due-date" type="date"></label>
                     <label>Priority<select id="edit-priority"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
                     <label>Category<select id="edit-category"><option value="Work">Work</option><option value="Study">Study</option><option value="Personal">Personal</option><option value="Other">Other</option></select></label>
+                    <label>Repeat<select id="edit-recurrence"><option value="none">Does not repeat</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></label>
                     <div class="edit-actions">
                         <button type="submit">Save changes</button>
                         <button id="cancel-edit" type="button">Cancel</button>
@@ -298,7 +307,8 @@
                         + (task.due_date ? " — Due: " + task.due_date : "")
                         + " — Category: " + task.category
                         + (reminder ? " — " + reminder : "")
-                        + " — Priority: " + task.priority;
+                        + " — Priority: " + task.priority
+                        + (task.recurrence !== "none" ? " — Repeats: " + task.recurrence : "");
 
                     const editButton = document.createElement("button");
                     editButton.textContent = "Edit";
@@ -308,6 +318,7 @@
                         document.querySelector("#edit-due-date").value = task.due_date || "";
                         document.querySelector("#edit-priority").value = task.priority;
                         document.querySelector("#edit-category").value = task.category;
+                        document.querySelector("#edit-recurrence").value = task.recurrence;
                         message.textContent = "";
                         editDialog.classList.remove("hidden");
                     };
@@ -315,11 +326,19 @@
                     const completeButton = document.createElement("button");
                     completeButton.textContent = task.done ? "Undo" : "Complete";
                     completeButton.onclick = async () => {
-                        await apiFetch(`/tasks/${task.id}`, {
+                        const response = await apiFetch("/tasks/" + task.id, {
                             method: "PUT",
                             headers: { "Content-Type": "application/json" },
                             body: JSON.stringify({ done: !task.done })
                         });
+                        if (!response.ok) {
+                            message.textContent = "Could not update the task.";
+                            return;
+                        }
+                        const result = await response.json();
+                        message.textContent = result.next_task_id
+                            ? "Completed. The next recurring task was added."
+                            : "";
                         loadTasks();
                     };
 
@@ -354,7 +373,8 @@
                     title: document.querySelector("#edit-title").value,
                     due_date: document.querySelector("#edit-due-date").value || null,
                     priority: document.querySelector("#edit-priority").value,
-                    category: document.querySelector("#edit-category").value
+                    category: document.querySelector("#edit-category").value,
+                    recurrence: document.querySelector("#edit-recurrence").value
                 })
             });
 
@@ -429,6 +449,7 @@
             const dueDateInput = document.querySelector("#task-due-date");
             const priorityInput = document.querySelector("#task-priority");
             const categoryInput = document.querySelector("#task-category");
+            const recurrenceInput = document.querySelector("#task-recurrence");
             const response = await apiFetch("/tasks", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
@@ -436,7 +457,8 @@
                     title: input.value,
                     due_date: dueDateInput.value || null,
                     priority: priorityInput.value,
-                    category: categoryInput.value
+                    category: categoryInput.value,
+                    recurrence: recurrenceInput.value
                 })
             });
 
@@ -445,6 +467,7 @@
                 dueDateInput.value = "";
                 priorityInput.value = "medium";
                 categoryInput.value = "Other";
+                recurrenceInput.value = "none";
                 loadTasks();
             } else {
                 message.textContent = "Could not add the task.";
@@ -457,6 +480,33 @@
         document.querySelector("#task-sort").addEventListener("change", loadTasks);
         document.querySelector("#task-category-filter").addEventListener("change", loadTasks);
 
+        document.querySelector("#export-csv").onclick = async () => {
+            try {
+                const response = await apiFetch("/tasks");
+                if (!response.ok) throw new Error("Could not export tasks.");
+
+                const tasks = await response.json();
+                const columns = ["title", "due_date", "priority", "category", "recurrence", "done"];
+                const csvCell = value => {
+                    let text = String(value ?? "");
+                    if (/^[=+\-@]/.test(text)) text = "'" + text;
+                    return '"' + text.replace(/"/g, '""') + '"';
+                };
+                const rows = [
+                    columns,
+                    ...tasks.map(task => columns.map(column => task[column] ?? ""))
+                ];
+                const csv = rows.map(row => row.map(csvCell).join(",")).join("\r\n");
+                const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
+                const link = document.createElement("a");
+                link.href = URL.createObjectURL(blob);
+                link.download = "task-tracker.csv";
+                link.click();
+                URL.revokeObjectURL(link.href);
+            } catch (error) {
+                message.textContent = error.message;
+            }
+        };
         if (localStorage.getItem(tokenKey)) {
             showLoggedIn();
         } else {
@@ -465,6 +515,7 @@
     </script>
 </body>
 </html>
+
 
 
 

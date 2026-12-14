@@ -1,3 +1,4 @@
+import calendar
 import os
 import sqlite3
 from datetime import UTC, date, datetime, timedelta
@@ -47,6 +48,7 @@ class TaskCreate(BaseModel):
     due_date: date | None = None
     priority: str = Field(default="medium", pattern="^(low|medium|high)$")
     category: str = Field(default="Other", pattern="^(Work|Study|Personal|Other)$")
+    recurrence: str = Field(default="none", pattern="^(none|daily|weekly|monthly)$")
 
 
 class TaskUpdate(BaseModel):
@@ -55,6 +57,7 @@ class TaskUpdate(BaseModel):
     due_date: date | None = None
     priority: str | None = Field(default=None, pattern="^(low|medium|high)$")
     category: str | None = Field(default=None, pattern="^(Work|Study|Personal|Other)$")
+    recurrence: str | None = Field(default=None, pattern="^(none|daily|weekly|monthly)$")
 
 
 def connect_database():
@@ -94,6 +97,9 @@ def initialize_database():
             connection.execute(
                 "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT 'Other'"
             )
+            connection.execute(
+                "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS recurrence TEXT NOT NULL DEFAULT 'none'"
+            )
         else:
             connection.execute("""
                 CREATE TABLE IF NOT EXISTS users (
@@ -128,6 +134,10 @@ def initialize_database():
                 connection.execute(
                     "ALTER TABLE tasks ADD COLUMN category TEXT NOT NULL DEFAULT 'Other'"
                 )
+            if "recurrence" not in columns:
+                connection.execute(
+                    "ALTER TABLE tasks ADD COLUMN recurrence TEXT NOT NULL DEFAULT 'none'"
+                )
 
         count = connection.execute(
             "SELECT COUNT(*) AS count FROM tasks"
@@ -147,7 +157,8 @@ def read_tasks(user_id: int):
     with connect_database() as connection:
         rows = connection.execute(
             f"""
-            SELECT id, title, done, due_date, priority, category FROM tasks
+            SELECT id, title, done, due_date, priority, category, recurrence
+            FROM tasks
             WHERE user_id = {PARAM}
             ORDER BY id
             """,
@@ -162,6 +173,7 @@ def read_tasks(user_id: int):
                 "due_date": row["due_date"],
                 "priority": row["priority"],
                 "category": row["category"],
+                "recurrence": row["recurrence"],
             }
             for row in rows
         ]
@@ -248,7 +260,6 @@ def register(account: AccountInput):
             (username, hashed_password),
         )
         user_id = cursor.fetchone()["id"]
-
         connection.execute(
             f"UPDATE tasks SET user_id = {PARAM} WHERE user_id IS NULL",
             (user_id,),
@@ -300,9 +311,9 @@ async def create_task(task: TaskCreate, user=Depends(get_current_user)):
 
     with connect_database() as connection:
         cursor = connection.execute(
-            f"INSERT INTO tasks (title, done, user_id, due_date, priority, category) "
-            f"VALUES ({PARAM}, {DONE_DEFAULT}, {PARAM}, {PARAM}, {PARAM}, {PARAM}) RETURNING id",
-            (title, user["id"], due_date, task.priority, task.category),
+            f"INSERT INTO tasks (title, done, user_id, due_date, priority, category, recurrence) "
+            f"VALUES ({PARAM}, {DONE_DEFAULT}, {PARAM}, {PARAM}, {PARAM}, {PARAM}, {PARAM}) RETURNING id",
+            (title, user["id"], due_date, task.priority, task.category, task.recurrence),
         )
         task_id = cursor.fetchone()["id"]
 
@@ -314,6 +325,7 @@ async def create_task(task: TaskCreate, user=Depends(get_current_user)):
         "due_date": due_date,
         "priority": task.priority,
         "category": task.category,
+        "recurrence": task.recurrence,
     }
 
 
@@ -326,12 +338,12 @@ async def update_task(
     if not update.model_fields_set:
         raise HTTPException(
             status_code=422,
-            detail="Send a title, completion status, due date, or priority.",
+            detail="Send a title, completion status, due date, priority, category, or recurrence.",
         )
 
     with connect_database() as connection:
         row = connection.execute(
-            f"SELECT title, done, due_date, priority, category FROM tasks "
+            f"SELECT title, done, due_date, priority, category, recurrence FROM tasks "
             f"WHERE id = {PARAM} AND user_id = {PARAM}",
             (task_id, user["id"]),
         ).fetchone()
@@ -350,12 +362,40 @@ async def update_task(
             due_date = row["due_date"]
         priority = row["priority"] if update.priority is None else update.priority
         category = row["category"] if update.category is None else update.category
+        recurrence = row["recurrence"] if update.recurrence is None else update.recurrence
 
         connection.execute(
             f"UPDATE tasks SET title = {PARAM}, done = {PARAM}, due_date = {PARAM}, "
-            f"priority = {PARAM}, category = {PARAM} WHERE id = {PARAM} AND user_id = {PARAM}",
-            (title, done, due_date, priority, category, task_id, user["id"]),
+            f"priority = {PARAM}, category = {PARAM}, recurrence = {PARAM} "
+            f"WHERE id = {PARAM} AND user_id = {PARAM}",
+            (title, done, due_date, priority, category, recurrence, task_id, user["id"]),
         )
+
+        next_task_id = None
+        if update.done is True and not bool(row["done"]) and recurrence != "none":
+            today = date.today()
+            base_date = date.fromisoformat(due_date) if due_date else today
+            if base_date < today:
+                base_date = today
+
+            if recurrence == "daily":
+                next_date = base_date + timedelta(days=1)
+            elif recurrence == "weekly":
+                next_date = base_date + timedelta(days=7)
+            else:
+                next_month = base_date.month + 1
+                next_year = base_date.year + (next_month - 1) // 12
+                next_month = (next_month - 1) % 12 + 1
+                last_day = calendar.monthrange(next_year, next_month)[1]
+                next_date = date(next_year, next_month, min(base_date.day, last_day))
+
+            next_due_date = next_date.isoformat()
+            cursor = connection.execute(
+                f"INSERT INTO tasks (title, done, user_id, due_date, priority, category, recurrence) "
+                f"VALUES ({PARAM}, {DONE_DEFAULT}, {PARAM}, {PARAM}, {PARAM}, {PARAM}, {PARAM}) RETURNING id",
+                (title, user["id"], next_due_date, priority, category, recurrence),
+            )
+            next_task_id = cursor.fetchone()["id"]
 
     await tell_tabs_tasks_changed()
     return {
@@ -365,6 +405,8 @@ async def update_task(
         "due_date": due_date,
         "priority": priority,
         "category": category,
+        "recurrence": recurrence,
+        "next_task_id": next_task_id,
     }
 
 
@@ -380,4 +422,3 @@ async def delete_task(task_id: int, user=Depends(get_current_user)):
 
     await tell_tabs_tasks_changed()
     return {"message": "Task deleted"}
-
