@@ -73,8 +73,9 @@
         .calendar-navigation button { min-height: 36px; padding: 6px 10px; }
         .calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-top: 14px; }
         .calendar-weekday { text-align: center; color: var(--muted); font-size: 13px; font-weight: 650; padding: 5px 0; }
-        .calendar-day { min-width: 0; min-height: 92px; padding: 7px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); overflow: hidden; }
-        .calendar-day.is-outside { background: var(--page); opacity: 0.55; }
+        .calendar-day { display: flex; flex-direction: column; align-items: flex-start; width: 100%; min-width: 0; min-height: 92px; padding: 7px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; overflow: hidden; }
+        .calendar-day.is-selected { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); }
+        .calendar-day.is-outside { background: var(--page); opacity: 0.55; cursor: default; }
         .calendar-day-number { font-weight: 650; }
         .calendar-event-list { display: grid; gap: 4px; margin-top: 6px; }
         .calendar-event { display: block; overflow: hidden; padding: 3px 5px; border-radius: 5px; background: #eaf1ff; color: var(--blue-dark); font-size: 11px; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
@@ -151,6 +152,8 @@
             .dashboard { gap: 8px; }
             .dashboard div { padding: 12px 6px; }
             .dashboard strong { font-size: 24px; }
+            .calendar-header { align-items: flex-start; flex-wrap: wrap; }
+            .calendar-navigation { flex-wrap: wrap; }
             .calendar-grid { gap: 3px; }
             .calendar-day { min-height: 70px; padding: 4px; border-radius: 7px; }
             .calendar-weekday { font-size: 11px; }
@@ -271,13 +274,17 @@
         </div>
         <div class="panel" id="calendar-panel">
             <div class="calendar-header">
-                <h2 id="calendar-title">Due date calendar</h2>
+                <div>
+                    <h2 id="calendar-title">Due date calendar</h2>
+                    <p id="calendar-selection" class="hidden" aria-live="polite"></p>
+                </div>
                 <div class="calendar-navigation">
+                    <button id="calendar-clear" class="hidden" type="button">Clear date</button>
                     <button id="calendar-prev" type="button" aria-label="Previous month">Previous</button>
                     <button id="calendar-next" type="button" aria-label="Next month">Next</button>
                 </div>
             </div>
-            <div class="calendar-grid" id="calendar-grid" role="grid" aria-label="Tasks by due date"></div>
+            <div class="calendar-grid" id="calendar-grid"></div>
         </div>
         <div class="panel"><button id="export-csv" type="button">Export CSV</button></div>
         <ul id="task-list"></ul>
@@ -324,6 +331,7 @@
         updateThemeButton();
         let editingTaskId = null;
         let latestTasks = [];
+        let selectedCalendarDate = null;
         const calendarMonth = new Date();
         calendarMonth.setDate(1);
         let socket = null;
@@ -456,13 +464,17 @@
                 year: "numeric"
             });
 
+            const selection = document.querySelector("#calendar-selection");
+            selection.textContent = selectedCalendarDate ? `Showing tasks due on ${selectedCalendarDate}` : "";
+            selection.classList.toggle("hidden", !selectedCalendarDate);
+            document.querySelector("#calendar-clear").classList.toggle("hidden", !selectedCalendarDate);
+
             const grid = document.querySelector("#calendar-grid");
             grid.replaceChildren();
             for (const weekday of ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]) {
                 const heading = document.createElement("div");
                 heading.className = "calendar-weekday";
                 heading.textContent = weekday;
-                heading.setAttribute("role", "columnheader");
                 grid.append(heading);
             }
 
@@ -471,16 +483,20 @@
             for (let blank = 0; blank < firstWeekday; blank++) {
                 const emptyDay = document.createElement("div");
                 emptyDay.className = "calendar-day is-outside";
-                emptyDay.setAttribute("role", "gridcell");
                 grid.append(emptyDay);
             }
 
             for (let day = 1; day <= daysInMonth; day++) {
                 const dateKey = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
                 const dayTasks = tasks.filter(task => task.due_date === dateKey);
-                const cell = document.createElement("div");
-                cell.className = "calendar-day";
-                cell.setAttribute("role", "gridcell");
+                const cell = document.createElement("button");
+                cell.type = "button";
+                cell.className = "calendar-day" + (selectedCalendarDate === dateKey ? " is-selected" : "");
+                cell.setAttribute("aria-pressed", String(selectedCalendarDate === dateKey));
+                cell.onclick = () => {
+                    selectedCalendarDate = selectedCalendarDate === dateKey ? null : dateKey;
+                    loadTasks();
+                };
                 const readableDate = new Date(year, month, day).toLocaleDateString(undefined, {
                     weekday: "long", month: "long", day: "numeric", year: "numeric"
                 });
@@ -532,7 +548,8 @@
                     const matchesCategory = categoryFilter === "all" || task.category === categoryFilter;
                     const matchesStatus = statusFilter === "all"
                         || (statusFilter === "completed" ? task.done : !task.done);
-                    return matchesSearch && matchesPriority && matchesCategory && matchesStatus;
+                    const matchesCalendarDate = !selectedCalendarDate || task.due_date === selectedCalendarDate;
+                    return matchesSearch && matchesPriority && matchesCategory && matchesStatus && matchesCalendarDate;
                 });
 
                 if (sortOrder !== "none") {
@@ -777,12 +794,18 @@
         };
 
         document.querySelector("#calendar-prev").onclick = () => {
+            selectedCalendarDate = null;
             calendarMonth.setMonth(calendarMonth.getMonth() - 1);
-            renderCalendar(latestTasks);
+            loadTasks();
         };
         document.querySelector("#calendar-next").onclick = () => {
+            selectedCalendarDate = null;
             calendarMonth.setMonth(calendarMonth.getMonth() + 1);
-            renderCalendar(latestTasks);
+            loadTasks();
+        };
+        document.querySelector("#calendar-clear").onclick = () => {
+            selectedCalendarDate = null;
+            loadTasks();
         };
         document.querySelector("#task-search").addEventListener("input", loadTasks);
         document.querySelector("#task-filter").addEventListener("change", loadTasks);
