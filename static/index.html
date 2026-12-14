@@ -73,12 +73,12 @@
         .calendar-navigation button { min-height: 36px; padding: 6px 10px; }
         .calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-top: 14px; }
         .calendar-weekday { text-align: center; color: var(--muted); font-size: 13px; font-weight: 650; padding: 5px 0; }
-        .calendar-day { display: flex; flex-direction: column; align-items: flex-start; width: 100%; min-width: 0; min-height: 92px; padding: 7px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; overflow: hidden; }
+        .calendar-day { display: flex; flex-direction: column; align-items: flex-start; width: 100%; min-width: 0; min-height: 92px; padding: 7px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); overflow: hidden; cursor: default; }
         .calendar-day.is-selected { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); }
         .calendar-day.is-outside { background: var(--page); opacity: 0.55; cursor: default; }
-        .calendar-day-number { font-weight: 650; }
+        .calendar-day-number { min-height: 36px; padding: 4px 7px; border: 0; background: transparent; color: var(--blue); font-weight: 650; }
         .calendar-event-list { display: grid; gap: 4px; margin-top: 6px; }
-        .calendar-event { display: block; overflow: hidden; padding: 3px 5px; border-radius: 5px; background: #eaf1ff; color: var(--blue-dark); font-size: 11px; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+        .calendar-event { display: block; width: 100%; min-height: 24px; overflow: hidden; padding: 3px 5px; border: 0; border-radius: 5px; background: #eaf1ff; color: var(--blue-dark); font-size: 11px; line-height: 1.25; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
         .calendar-event.is-done { color: var(--muted); text-decoration: line-through; }
         body.dark-mode .calendar-event { background: #263b57; color: #c5dcff; }
         #task-search { flex: 1 1 250px; min-width: 180px; }
@@ -456,6 +456,19 @@
             categoryFilter.value = categories.includes(selectedCategory) ? selectedCategory : "all";
         }
 
+        function openEditTask(task) {
+            editingTaskId = task.id;
+            document.querySelector("#edit-title").value = task.title;
+            document.querySelector("#edit-notes").value = task.notes || "";
+            document.querySelector("#edit-due-date").value = task.due_date || "";
+            document.querySelector("#edit-priority").value = task.priority;
+            document.querySelector("#edit-category").value = task.category;
+            document.querySelector("#edit-recurrence").value = task.recurrence;
+            message.textContent = "";
+            editDialog.classList.remove("hidden");
+            document.querySelector("#edit-title").focus();
+        }
+
         function renderCalendar(tasks) {
             const year = calendarMonth.getFullYear();
             const month = calendarMonth.getMonth();
@@ -489,32 +502,35 @@
             for (let day = 1; day <= daysInMonth; day++) {
                 const dateKey = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
                 const dayTasks = tasks.filter(task => task.due_date === dateKey);
-                const cell = document.createElement("button");
-                cell.type = "button";
+                const cell = document.createElement("div");
                 cell.className = "calendar-day" + (selectedCalendarDate === dateKey ? " is-selected" : "");
-                cell.setAttribute("aria-pressed", String(selectedCalendarDate === dateKey));
-                cell.onclick = () => {
-                    selectedCalendarDate = selectedCalendarDate === dateKey ? null : dateKey;
-                    loadTasks();
-                };
                 const readableDate = new Date(year, month, day).toLocaleDateString(undefined, {
                     weekday: "long", month: "long", day: "numeric", year: "numeric"
                 });
-                cell.setAttribute("aria-label", `${readableDate}; ${dayTasks.length} tasks due`);
 
-                const number = document.createElement("span");
+                const number = document.createElement("button");
+                number.type = "button";
                 number.className = "calendar-day-number";
                 number.textContent = day;
+                number.setAttribute("aria-label", `Filter tasks due ${readableDate}`);
+                number.setAttribute("aria-pressed", String(selectedCalendarDate === dateKey));
+                number.onclick = () => {
+                    selectedCalendarDate = selectedCalendarDate === dateKey ? null : dateKey;
+                    loadTasks();
+                };
                 cell.append(number);
 
                 if (dayTasks.length) {
                     const eventList = document.createElement("div");
                     eventList.className = "calendar-event-list";
                     for (const task of dayTasks) {
-                        const event = document.createElement("span");
+                        const event = document.createElement("button");
+                        event.type = "button";
                         event.className = "calendar-event" + (task.done ? " is-done" : "");
                         event.textContent = task.title;
-                        event.title = task.title;
+                        event.title = "Edit task: " + task.title;
+                        event.setAttribute("aria-label", "Edit task: " + task.title);
+                        event.onclick = () => openEditTask(task);
                         eventList.append(event);
                     }
                     cell.append(eventList);
@@ -596,17 +612,7 @@
                     details.append(badges);
                     const editButton = document.createElement("button");
                     editButton.textContent = "Edit";
-                    editButton.onclick = () => {
-                        editingTaskId = task.id;
-                        document.querySelector("#edit-title").value = task.title;
-                        document.querySelector("#edit-notes").value = task.notes || "";
-                        document.querySelector("#edit-due-date").value = task.due_date || "";
-                        document.querySelector("#edit-priority").value = task.priority;
-                        document.querySelector("#edit-category").value = task.category;
-                        document.querySelector("#edit-recurrence").value = task.recurrence;
-                        message.textContent = "";
-                        editDialog.classList.remove("hidden");
-                    };
+                    editButton.onclick = () => openEditTask(task);
 
                     const completeButton = document.createElement("button");
                     completeButton.textContent = task.done ? "Undo" : "Complete";
