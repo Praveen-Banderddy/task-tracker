@@ -118,11 +118,18 @@
         .edit-actions { display: flex; gap: 10px; }
         .edit-actions button:first-child { background: var(--blue); border-color: var(--blue); color: white; }
         .hidden { display: none; }
+        #auth-view { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
+        #auth-view .panel { margin: 0; }
+        #auth-view h2 { color: var(--blue); }
+        #auth-view .account-form input { min-height: 48px; }
+        #auth-view .account-form button { width: 100%; background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 650; }
+        #auth-view .account-form button:hover { background: var(--blue-dark); }
         #message { color: var(--danger); min-height: 20px; }
 
         @media (max-width: 650px) {
             body { margin: 24px auto; padding: 0 14px 32px; }
             .panel { padding: 16px; border-radius: 14px; }
+            #auth-view { grid-template-columns: 1fr; gap: 14px; }
             .dashboard { gap: 8px; }
             .dashboard div { padding: 12px 6px; }
             .dashboard strong { font-size: 24px; }
