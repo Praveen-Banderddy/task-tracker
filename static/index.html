@@ -81,6 +81,13 @@
         .calendar-event { display: block; width: 100%; min-height: 24px; overflow: hidden; padding: 3px 5px; border: 0; border-radius: 5px; background: #eaf1ff; color: var(--blue-dark); font-size: 11px; line-height: 1.25; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
         .calendar-event.is-done { color: var(--muted); text-decoration: line-through; }
         body.dark-mode .calendar-event { background: #263b57; color: #c5dcff; }
+        .calendar-event.priority-low { background: #e7f7ee; color: #187347; }
+        .calendar-event.priority-medium { background: #fff3d6; color: #8a5b00; }
+        .calendar-event.priority-high { background: #ffebe9; color: #b42318; }
+        body.dark-mode .calendar-event.priority-low { background: #203d31; color: #a5e8bf; }
+        body.dark-mode .calendar-event.priority-medium { background: #493a20; color: #f5d28d; }
+        body.dark-mode .calendar-event.priority-high { background: #4c2b2e; color: #ffb4ab; }
+        .calendar-event.is-done { color: var(--muted); }
         #task-search { flex: 1 1 250px; min-width: 180px; }
         #task-filter, #task-status-filter, #task-category-filter, #task-sort { min-width: 145px; }
 
@@ -526,10 +533,10 @@
                     for (const task of dayTasks) {
                         const event = document.createElement("button");
                         event.type = "button";
-                        event.className = "calendar-event" + (task.done ? " is-done" : "");
+                        event.className = "calendar-event priority-" + task.priority + (task.done ? " is-done" : "");
                         event.textContent = task.title;
-                        event.title = "Edit task: " + task.title;
-                        event.setAttribute("aria-label", "Edit task: " + task.title);
+                        event.title = task.priority + " priority task: " + task.title;
+                        event.setAttribute("aria-label", "Edit " + task.priority + " priority task: " + task.title);
                         event.onclick = () => openEditTask(task);
                         eventList.append(event);
                     }
