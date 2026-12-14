@@ -88,7 +88,26 @@
             box-shadow: 0 5px 18px rgba(24, 44, 75, 0.05);
         }
 
-        .task-title { flex: 1; line-height: 1.5; overflow-wrap: anywhere; }
+        .task-details { flex: 1; min-width: 0; }
+        .task-title { display: block; line-height: 1.45; overflow-wrap: anywhere; font-weight: 650; }
+        .task-title.is-done { color: var(--muted); text-decoration: line-through; }
+        .task-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+        .badge { display: inline-flex; align-items: center; padding: 4px 9px; border-radius: 999px; font-size: 12px; line-height: 1.2; font-weight: 650; }
+        .badge-category { color: #6541a5; background: #f1eaff; }
+        .badge-due { color: #31577f; background: #eaf3ff; }
+        .priority-low { color: #187347; background: #e7f7ee; }
+        .priority-medium { color: #8a5b00; background: #fff3d6; }
+        .priority-high { color: #b42318; background: #ffebe9; }
+        .reminder-today, .reminder-overdue { color: #a61b16; background: #ffe2df; }
+        .reminder-soon { color: #8a4b08; background: #fff0d9; }
+        .badge-repeat { color: #176b70; background: #e0f5f3; }
+        body.dark-mode .badge-category { color: #d5c0ff; background: #382b52; }
+        body.dark-mode .badge-due { color: #c5dcff; background: #263b57; }
+        body.dark-mode .priority-low { color: #a5e8bf; background: #203d31; }
+        body.dark-mode .priority-medium { color: #f5d28d; background: #493a20; }
+        body.dark-mode .priority-high, body.dark-mode .reminder-today, body.dark-mode .reminder-overdue { color: #ffb4ab; background: #4c2b2e; }
+        body.dark-mode .reminder-soon { color: #ffd49c; background: #4b3925; }
+        body.dark-mode .badge-repeat { color: #a6e7e4; background: #1e3e42; }
         li button:nth-of-type(2) { border-color: var(--blue); background: #edf3ff; color: var(--blue-dark); }
         li button:nth-of-type(3) { color: var(--danger); }
         .edit-dialog { position: fixed; inset: 0; z-index: 1000; background: rgba(18, 30, 49, 0.5); align-items: center; justify-content: center; padding: 20px; backdrop-filter: blur(3px); }
@@ -370,17 +389,30 @@
 
                 for (const task of visibleTasks) {
                     const item = document.createElement("li");
+                    const details = document.createElement("div");
+                    details.className = "task-details";
                     const title = document.createElement("span");
-                    title.className = "task-title";
+                    title.className = "task-title" + (task.done ? " is-done" : "");
+                    title.textContent = task.title;
+                    const badges = document.createElement("div");
+                    badges.className = "task-badges";
+                    const addBadge = (text, className) => {
+                        const badge = document.createElement("span");
+                        badge.className = "badge " + className;
+                        badge.textContent = text;
+                        badges.append(badge);
+                    };
+                    if (task.due_date) addBadge("Due: " + task.due_date, "badge-due");
                     const reminder = getReminder(task);
-                    title.textContent = task.title
-                        + (task.done ? " (completed)" : "")
-                        + (task.due_date ? " — Due: " + task.due_date : "")
-                        + " — Category: " + task.category
-                        + (reminder ? " — " + reminder : "")
-                        + " — Priority: " + task.priority
-                        + (task.recurrence !== "none" ? " — Repeats: " + task.recurrence : "");
-
+                    if (reminder) {
+                        const reminderClass = reminder === "Overdue" ? "reminder-overdue"
+                            : reminder === "Due today" ? "reminder-today" : "reminder-soon";
+                        addBadge(reminder, reminderClass);
+                    }
+                    addBadge(task.category, "badge-category");
+                    addBadge(task.priority + " priority", "priority-" + task.priority);
+                    if (task.recurrence !== "none") addBadge("Repeats " + task.recurrence, "badge-repeat");
+                    details.append(title, badges);
                     const editButton = document.createElement("button");
                     editButton.textContent = "Edit";
                     editButton.onclick = () => {
@@ -420,7 +452,7 @@
                         loadTasks();
                     };
 
-                    item.append(title, editButton, completeButton, deleteButton);
+                    item.append(details, editButton, completeButton, deleteButton);
                     taskList.append(item);
                 }
             } catch (error) {
